@@ -1,3 +1,14 @@
 <resources>
-    <style name="Theme.LiquidGlassView" parent="Theme.Material3.DynamicColors.Light.NoActionBar" />
+    <style name="Theme.LiquidGlassView" parent="Theme.Material3.DynamicColors.DayNight.NoActionBar" />
+
+    <!-- Black, because it is on glass that turns it white where needed. -->
+    <style name="MenuItem">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">24dp</item>
+        <item name="android:paddingEnd">24dp</item>
+        <item name="android:textColor">@android:color/black</item>
+        <item name="android:textSize">17sp</item>
+    </style>
 </resources>

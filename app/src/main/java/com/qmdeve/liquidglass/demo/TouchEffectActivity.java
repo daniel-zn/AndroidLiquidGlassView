@@ -48,16 +48,9 @@ public class TouchEffectActivity extends AppCompatActivity {
         Utils.transparentNavigationBar(getWindow());
 
         LiquidGlassView liquidGlassView = findViewById(R.id.liquid_glass_view);
-        android.view.ViewGroup contentContainer = findViewById(R.id.content_container);
-        
-        // Bind the content to be blurred
-        liquidGlassView.bind(contentContainer);
-        
-        // Enable the touch effect (iOS style animation)
+        liquidGlassView.bind(findViewById(R.id.content_container));
         liquidGlassView.setTouchEffectEnabled(true);
-        
-        // Optional: Configure other properties for better look
-        liquidGlassView.setCornerRadius(Utils.dp2px(getResources(), 40));
-        liquidGlassView.setBlurRadius(15f);
+        liquidGlassView.setElasticEnabled(true);
+        liquidGlassView.setLightFollowsDevice(true);
     }
 }

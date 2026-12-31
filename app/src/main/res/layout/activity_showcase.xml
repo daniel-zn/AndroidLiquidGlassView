@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ScrollView
+        android:id="@+id/content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="?android:colorBackground"
+        android:overScrollMode="never"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/page"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/images"
+                android:layout_width="match_parent"
+                android:layout_height="460dp"
+                android:importantForAccessibility="no"
+                android:scaleType="centerCrop"
+                android:src="@drawable/image" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipToPadding="false"
+                android:gravity="center_vertical"
+                android:padding="24dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/clear_glass"
+                    android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+                <com.qmdeve.liquidglass.widget.LiquidGlassSwitch
+                    android:id="@+id/clear"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/clear_glass" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="24dp"
+                android:text="@string/spacing"
+                android:textAppearance="?attr/textAppearanceTitleMedium" />
+
+            <com.qmdeve.liquidglass.widget.LiquidGlassSlider
+                android:id="@+id/spacing"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="24dp"
+                android:contentDescription="@string/spacing" />
+
+            <com.qmdeve.liquidglass.widget.LiquidGlassTabs
+                android:id="@+id/segments"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginHorizontal="24dp"
+                android:layout_marginVertical="24dp" />
+        </LinearLayout>
+    </ScrollView>
+
+    <com.qmdeve.liquidglass.widget.LiquidGlassScrollEdge
+        android:id="@+id/topEdge"
+        android:layout_width="match_parent"
+        android:layout_height="120dp"
+        app:liquidGlassEdge="top" />
+
+    <com.qmdeve.liquidglass.widget.LiquidGlassScrollEdge
+        android:id="@+id/bottomEdge"
+        android:layout_width="match_parent"
+        android:layout_height="150dp"
+        android:layout_gravity="bottom"
+        app:liquidGlassEdge="bottom" />
+
+    <com.qmdeve.liquidglass.widget.LiquidGlassContainer
+        android:id="@+id/bar"
+        android:layout_width="match_parent"
+        android:layout_height="300dp"
+        android:paddingHorizontal="16dp">
+
+        <com.qmdeve.liquidglass.widget.LiquidGlassView
+            android:id="@+id/back"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="start"
+            android:layout_marginStart="0dp"
+            android:clickable="true"
+            android:contentDescription="@string/back"
+            android:focusable="true"
+            app:liquidGlassAdaptiveContent="true"
+            app:liquidGlassElastic="true"
+            app:liquidGlassTouchEffect="true">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:importantForAccessibility="no"
+                android:text="‹"
+                android:textColor="@android:color/black"
+                android:textSize="24sp"
+                tools:ignore="HardcodedText" />
+        </com.qmdeve.liquidglass.widget.LiquidGlassView>
+
+        <com.qmdeve.liquidglass.widget.LiquidGlassView
+            android:id="@+id/add"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="end"
+            android:layout_marginEnd="60dp"
+            android:clickable="true"
+            android:contentDescription="@string/add"
+            android:focusable="true"
+            app:liquidGlassAdaptiveContent="true"
+            app:liquidGlassElastic="true"
+            app:liquidGlassTouchEffect="true">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:importantForAccessibility="no"
+                android:text="+"
+                android:textColor="@android:color/black"
+                android:textSize="24sp"
+                tools:ignore="HardcodedText" />
+        </com.qmdeve.liquidglass.widget.LiquidGlassView>
+
+        <com.qmdeve.liquidglass.widget.LiquidGlassView
+            android:id="@+id/more"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="end"
+            android:layout_marginEnd="0dp"
+            android:clickable="true"
+            android:contentDescription="@string/more"
+            android:focusable="true"
+            app:liquidGlassAdaptiveContent="true"
+            app:liquidGlassElastic="true"
+            app:liquidGlassTouchEffect="true">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:importantForAccessibility="no"
+                android:text="⋯"
+                android:textColor="@android:color/black"
+                android:textSize="24sp"
+                tools:ignore="HardcodedText" />
+        </com.qmdeve.liquidglass.widget.LiquidGlassView>
+
+        <com.qmdeve.liquidglass.widget.LiquidGlassView
+            android:id="@+id/menu"
+            android:layout_width="220dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="60dp"
+            android:visibility="invisible"
+            app:liquidGlassAdaptiveContent="true"
+            app:liquidGlassCornerRadius="28dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingVertical="8dp">
+
+                <TextView
+                    style="@style/MenuItem"
+                    android:text="@string/custom_background" />
+
+                <TextView
+                    style="@style/MenuItem"
+                    android:text="@string/menu_2" />
+
+                <TextView
+                    style="@style/MenuItem"
+                    android:text="@string/menu_3" />
+            </LinearLayout>
+        </com.qmdeve.liquidglass.widget.LiquidGlassView>
+    </com.qmdeve.liquidglass.widget.LiquidGlassContainer>
+
+    <com.qmdeve.liquidglass.widget.LiquidGlassTabs
+        android:id="@+id/tabs"
+        android:layout_width="match_parent"
+        android:layout_height="62dp"
+        android:layout_gravity="bottom"
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginBottom="24dp" />
+</FrameLayout>

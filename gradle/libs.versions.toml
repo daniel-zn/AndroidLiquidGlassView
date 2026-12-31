@@ -1,18 +1,18 @@
 [versions]
 agp = "9.4.1"
 appcompat = "1.8.0"
-dynamicanimation = "1.1.0"
 material = "1.14.0"
 annotationJvm = "1.11.0"
-qmblurview = "2.0.0-alpha02"
 vanniktech = "0.37.0"
+junit = "4.13.2"
+robolectric = "4.18.1"
 
 [libraries]
 appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
-dynamicanimation = { module = "androidx.dynamicanimation:dynamicanimation", version.ref = "dynamicanimation" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 annotation-jvm = { group = "androidx.annotation", name = "annotation-jvm", version.ref = "annotationJvm" }
-qmblurview = { module = "com.qmdeve.blurview:core", version.ref = "qmblurview" }
+junit = { module = "junit:junit", version.ref = "junit" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

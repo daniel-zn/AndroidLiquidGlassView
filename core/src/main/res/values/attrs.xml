@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="LiquidGlassView">
+        <attr name="liquidGlassStyle" format="enum">
+            <enum name="regular" value="0" />
+            <enum name="clear" value="1" />
+        </attr>
+        <attr name="liquidGlassAppearance" format="enum">
+            <enum name="auto" value="0" />
+            <enum name="light" value="1" />
+            <enum name="dark" value="2" />
+        </attr>
+        <attr name="liquidGlassTint" format="color" />
+        <attr name="liquidGlassCornerRadius" format="dimension" />
+        <attr name="liquidGlassShadow" format="boolean" />
+        <attr name="liquidGlassTouchEffect" format="boolean" />
+        <attr name="liquidGlassElastic" format="boolean" />
+        <attr name="liquidGlassAdaptiveContent" format="boolean" />
+    </declare-styleable>
+    <declare-styleable name="LiquidGlassContainer">
+        <attr name="liquidGlassSpacing" format="dimension" />
+    </declare-styleable>
+    <declare-styleable name="LiquidGlassScrollEdge">
+        <attr name="liquidGlassEdgeStyle" format="enum">
+            <enum name="soft" value="0" />
+            <enum name="hard" value="1" />
+        </attr>
+        <attr name="liquidGlassEdge" format="enum">
+            <enum name="top" value="0" />
+            <enum name="bottom" value="1" />
+        </attr>
+    </declare-styleable>
+    <declare-styleable name="LiquidGlassControl">
+        <attr name="liquidGlassAccentColor" format="color" />
+    </declare-styleable>
+</resources>

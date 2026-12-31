@@ -16,12 +16,18 @@
             android:layout_height="match_parent"
             tools:ignore="UselessParent">
 
-            <ImageView
-                android:id="@+id/images"
+            <FrameLayout
+                android:id="@+id/images_container"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:scaleType="centerCrop"
-                android:src="@drawable/image" />
+                android:layout_height="match_parent">
+
+                <ImageView
+                    android:id="@+id/images"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/image" />
+            </FrameLayout>
 
             <Button
                 android:id="@+id/button"
@@ -37,9 +43,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_alignParentBottom="true"
-                android:background="#00000000"
                 android:orientation="vertical"
                 android:padding="12dp">
+
+                <com.qmdeve.liquidglass.widget.LiquidGlassTabs
+                    android:id="@+id/style"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginBottom="12dp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -51,17 +62,15 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/corner"
-                        android:textColor="@color/white"
+                        android:textColor="@android:color/white"
                         android:textStyle="bold" />
 
-                    <com.google.android.material.slider.Slider
+                    <com.qmdeve.liquidglass.widget.LiquidGlassSlider
                         android:id="@+id/setCorner"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        app:thumbHeight="26dp"
-                        app:thumbWidth="6dp"
-                        app:trackHeight="14dp" />
+                        android:layout_marginStart="16dp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -74,17 +83,15 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/refraction"
-                        android:textColor="@color/white"
+                        android:textColor="@android:color/white"
                         android:textStyle="bold" />
 
-                    <com.google.android.material.slider.Slider
+                    <com.qmdeve.liquidglass.widget.LiquidGlassSlider
                         android:id="@+id/setRefractionHeight"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        app:thumbHeight="26dp"
-                        app:thumbWidth="6dp"
-                        app:trackHeight="14dp" />
+                        android:layout_marginStart="16dp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -97,17 +104,15 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/offset"
-                        android:textColor="@color/white"
+                        android:textColor="@android:color/white"
                         android:textStyle="bold" />
 
-                    <com.google.android.material.slider.Slider
+                    <com.qmdeve.liquidglass.widget.LiquidGlassSlider
                         android:id="@+id/setRefractionOffset"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        app:thumbHeight="26dp"
-                        app:thumbWidth="6dp"
-                        app:trackHeight="14dp" />
+                        android:layout_marginStart="16dp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -120,17 +125,15 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/blur_radius"
-                        android:textColor="@color/white"
+                        android:textColor="@android:color/white"
                         android:textStyle="bold" />
 
-                    <com.google.android.material.slider.Slider
+                    <com.qmdeve.liquidglass.widget.LiquidGlassSlider
                         android:id="@+id/setBlurRadius"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        app:thumbHeight="26dp"
-                        app:thumbWidth="6dp"
-                        app:trackHeight="14dp" />
+                        android:layout_marginStart="16dp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -143,17 +146,15 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/dispersion"
-                        android:textColor="@color/white"
+                        android:textColor="@android:color/white"
                         android:textStyle="bold" />
 
-                    <com.google.android.material.slider.Slider
+                    <com.qmdeve.liquidglass.widget.LiquidGlassSlider
                         android:id="@+id/setDispersion"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        app:thumbHeight="26dp"
-                        app:thumbWidth="6dp"
-                        app:trackHeight="14dp" />
+                        android:layout_marginStart="16dp" />
                 </LinearLayout>
             </LinearLayout>
         </RelativeLayout>
