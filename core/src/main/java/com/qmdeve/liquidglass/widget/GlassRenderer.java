@@ -31,163 +31,226 @@
 
 package com.qmdeve.liquidglass.widget;
 
-import android.graphics.Canvas;
+import android.app.UiModeManager;
+import android.content.res.Configuration;
 import android.graphics.RenderEffect;
-import android.graphics.RenderNode;
 import android.graphics.RuntimeShader;
-import android.graphics.Shader;
 import android.os.Build;
+import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewParent;
-import android.view.ViewTreeObserver;
 
 import androidx.annotation.RequiresApi;
 
-/** Renders the content behind a {@link LiquidGlassView}, redoing only what changed. */
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/** Draws one glass, or all glasses of a container as a single one. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-final class GlassRenderer implements ViewTreeObserver.OnDrawListener {
+final class GlassRenderer extends Backdrop {
+    private static final int PER_SHAPE = 15;
+    private static final String[] NAMES = {"bounds", "neck", "dispersion", "veil", "spill", "appearance", "light",
+            "rim", "hairline", "shadow", "touch"};
+    private static final int[] SIZES = {4, 1, 1, 1, 1, 2, 2, 3, 2, 3, 4};
 
-    /** AGSL. Contributors: Donny Yang, Ahmed Sbai (https://github.com/sbaiahmed1) */
-    static final String SHADER = """
-            uniform shader content;
-            uniform float2 halfSize;
-            uniform float radius;      // <= min(halfSize)
-            uniform float gradRadius;  // <= min(halfSize), softens the normals around the corners
-            uniform float rimHeight;   // > 0
-            uniform float rimOffset;   // < 0 samples towards the centre
-            uniform float dispersion;
-            uniform half4 tint;        // rgb, amount
+    private final List<LiquidGlassView> shapes = new ArrayList<>();
+    private final float density, contrast;
+    private float[] uniforms = {}, uploaded = {};
+    private int[] areas = {}, sampled = {};
+    /** 0 for dark glass, 1 for light glass, and whether that is decided or only a preference. */
+    float appearance, decided;
 
-            half4 tap(float2 p) {
-                return content.eval(clamp(p, float2(0.5), 2.0 * halfSize - 0.5));
-            }
-
-            half4 refracted(float2 coord, float2 p, float sd) {
-                float x = 1.0 + min(sd, 0.0) / rimHeight;
-                float d = rimOffset * (1.0 - sqrt(1.0 - x * x));
-
-                // Work in the positive quadrant and restore the side last. sign() is 0 on the centre
-                // lines, which used to leave a seam there.
-                float2 a = abs(p);
-                float2 corner = a - (halfSize - gradRadius);
-                float2 outside = max(corner, 0.0);
-                float len = length(outside);
-                float2 axis = corner.x >= corner.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
-                float2 normal = len > 0.001 ? outside / len : axis;
-                float depth = length(a);
-                normal = normalize(normal + 0.3 * (depth > 0.001 ? a / depth : normal));
-                normal *= float2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
-
-                float2 r = coord + d * normal;
-                float spread = dispersion * (p.x * p.y) / (halfSize.x * halfSize.y);
-                if (spread == 0.0) return tap(r);
-
-                float2 s = d * normal * spread / 3.0;
-                return (tap(r + 3.0 * s) * half4(2.0, 0.0, 0.0, 1.0)
-                      + tap(r + 2.0 * s) * half4(2.0, 1.0, 0.0, 1.0)
-                      + tap(r + s)       * half4(2.0, 2.0, 0.0, 1.0)
-                      + tap(r)           * half4(0.0, 2.0, 0.0, 1.0)
-                      + tap(r - s)       * half4(0.0, 2.0, 7.0 / 3.0, 1.0)
-                      + tap(r - 2.0 * s) * half4(0.0, 0.0, 7.0 / 3.0, 1.0)
-                      + tap(r - 3.0 * s) * half4(1.0, 0.0, 7.0 / 3.0, 1.0)) / 7.0;
-            }
-
-            half4 main(float2 coord) {
-                float2 p = coord - halfSize;
-                float2 corner = abs(p) - (halfSize - radius);
-                float sd = length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - radius;
-                if (sd > 2.0) return half4(0.0);  // cut off by the rounded clip
-
-                half4 color = -sd >= rimHeight ? content.eval(coord) : refracted(coord, p, sd);
-                return mix(color, half4(tint.rgb, 1.0), tint.a);
-            }
-            """;
-
-    /** Compiling is the expensive part, and an effect copies the uniforms it is created with. */
-    private static RuntimeShader shader;
-
-    private final LiquidGlassView host;
-    private final GlassSource source;
-    private final RenderNode node = new RenderNode("LiquidGlass");
-    private final int[] location = new int[2];
-    private int x, y, version;
-    private boolean effectStale = true;
-
-    GlassRenderer(LiquidGlassView host, ViewGroup target) {
-        for (ViewParent v = host; v != null; v = v.getParent()) {
-            if (v == target) {
-                throw new IllegalArgumentException("A LiquidGlassView cannot sample a view that contains it");
-            }
-        }
-        this.host = host;
-        source = GlassSource.acquire(target);
-        host.getViewTreeObserver().addOnDrawListener(this);
+    GlassRenderer(ViewGroup host, ViewGroup target) {
+        super(host, target);
+        density = host.getResources().getDisplayMetrics().density;
+        contrast = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                ? Math.max(host.getContext().getSystemService(UiModeManager.class).getContrast(), 0f) : 0f;
     }
 
-    /** Must be called while the host is still attached. */
-    void release() {
-        host.getViewTreeObserver().removeOnDrawListener(this);
-        node.discardDisplayList();
-        source.release();
-    }
-
-    void invalidateEffect() {
-        effectStale = true;
-    }
-
-    void invalidateSource() {
-        source.invalidate();
-    }
-
-    void draw(Canvas canvas) {
-        if (canvas.isHardwareAccelerated()) canvas.drawRenderNode(node);
-    }
-
-    /** Runs right before the window draws, once everything in it is in its final state. */
     @Override
-    public void onDraw() {
-        source.poll(host);
-        int width = host.getWidth(), height = host.getHeight();
-        // A view that fades out is hidden but still drawn. The system drops the recording after that.
-        if (width == 0 || height == 0 || !host.isShown() && !node.hasDisplayList()) return;
-
-        boolean resized = node.setPosition(0, 0, width, height);
-        if (resized || effectStale) {
-            effectStale = false;
-            node.setRenderEffect(createEffect(width / 2f, height / 2f));
+    void update() {
+        shapes.clear();
+        float neck = 0;
+        if (host instanceof LiquidGlassContainer) {
+            neck = ((LiquidGlassContainer) host).collect(shapes);
+        } else {
+            shapes.add((LiquidGlassView) host);
+        }
+        if (shapes.isEmpty()) {
+            node.discardDisplayList();
+            return;
         }
 
-        int current = source.record();
-        source.locate(host, location);
-        if (resized || current != version || location[0] != x || location[1] != y || !node.hasDisplayList()) {
-            version = current;
-            x = location[0];
-            y = location[1];
-            Canvas canvas = node.beginRecording();
-            canvas.translate(-x, -y);
-            canvas.drawRenderNode(source.node);
-            node.endRecording();
+        // The first one decides on everything that all of them have to share.
+        LiquidGlassView look = shapes.get(0);
+        boolean clear = look.style == LiquidGlassView.STYLE_CLEAR;
+        float size = Math.min(look.getWidth(), look.getHeight()) / density;
+        float thickness = Math.min(Math.max((size - 40) / 200, 0), 1);
+        float presence = 0, room = 0;
+        LiquidGlassView touched = look;
+        for (LiquidGlassView shape : shapes) {
+            presence = Math.max(presence, shape.presence);
+            room = Math.max(room, shape.room());
+            if (shape.glow > touched.glow) touched = shape;
+        }
+        float shadowRadius = look.shadowEnabled ? Math.min(Math.max(size * 0.6f, 12), 40) * density : 0;
+        float shadowOffset = look.shadowEnabled ? 4 * density : 0;
+        int margin = (int) Math.ceil(shadowRadius + shadowOffset + room * density) + Shaders.SLOT + 1;
+        float blur = Float.isNaN(look.blurRadius) ? blurRadius((clear ? 1.2f : 3 + 9 * thickness) * density) : look.blurRadius;
+
+        int capacity = Shaders.capacity(shapes.size());
+        if (areas.length != 4 * capacity) {
+            areas = new int[4 * capacity];
+            uniforms = new float[PER_SHAPE * capacity + 24];
+        }
+        for (int i = 0; i < capacity; i++) {
+            if (i < shapes.size()) describe(i, capacity, margin, clear);
+            else describeNothing(i, capacity);
+        }
+        boolean areasChanged = !Arrays.equals(areas, sampled);
+        if (areasChanged) sampled = areas.clone();
+        boolean changed = sample(margin, blur * Math.min(presence, 1), areas, areasChanged);
+
+        boolean night = (host.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        boolean automatic = look.appearance == LiquidGlassView.APPEARANCE_AUTO;
+        appearance = (automatic ? night : look.appearance == LiquidGlassView.APPEARANCE_DARK) ? 0 : 1;
+        // A large area that flips would be a distraction, so it follows the system.
+        decided = automatic && size <= 96 ? 0 : 1;
+
+        float veil = clear ? 0 : 0.56f;
+        double angle = Math.toRadians(look.lightAngle());
+        int at = PER_SHAPE * capacity;
+        at = put(at, bounds.left, bounds.top, bounds.right, bounds.bottom);
+        at = put(at, neck, look.dispersion, veil + (0.92f - veil) * contrast, clear ? 0 : 0.06f * thickness);
+        at = put(at, appearance, decided, (float) Math.sin(angle), (float) -Math.cos(angle));
+        at = put(at, clear ? 0.8f : 0.7f, clear ? 0.12f : 0.35f, density, 0.6f * density);
+        at = put(at, 0.34f + 0.6f * contrast, look.shadowEnabled ? 0.05f + 0.04f * thickness : 0, Math.max(shadowRadius, 0.01f), shadowOffset);
+        put(at, margin + touched.glowX, margin + touched.glowY, Math.max(touched.glowRadius, 1), touched.glow);
+        if (touched != host) {
+            uniforms[at] += touched.getLeft() + touched.getTranslationX();
+            uniforms[at + 1] += touched.getTop() + touched.getTranslationY();
+        }
+
+        if (!Arrays.equals(uniforms, uploaded)) {
+            uploaded = uniforms.clone();
+            changed = true;
+            node.setRenderEffect(createEffect(capacity));
+        }
+        if (changed) {
+            GlassSource.contentChanged(host);
+            if (look.changed != null) look.changed.run();
+            for (int i = 0; i < shapes.size(); i++) shapes.get(i).updateInk(this, i);
         }
     }
 
-    private RenderEffect createEffect(float halfWidth, float halfHeight) {
-        float radius = host.effectiveCornerRadius();
-        RenderEffect glass;
-        synchronized (GlassRenderer.class) {
-            if (shader == null) shader = new RuntimeShader(SHADER);
-            shader.setFloatUniform("halfSize", halfWidth, halfHeight);
-            shader.setFloatUniform("radius", radius);
-            shader.setFloatUniform("gradRadius",
-                    Math.min(Math.max(radius * 1.5f, 30f), Math.min(halfWidth, halfHeight)));
-            shader.setFloatUniform("rimHeight", host.refractionHeight);
-            shader.setFloatUniform("rimOffset", -host.refractionOffset);
-            shader.setFloatUniform("dispersion", host.dispersion);
-            shader.setFloatUniform("tint", host.tintRed, host.tintGreen, host.tintBlue, host.tintAlpha);
-            glass = RenderEffect.createRuntimeShaderEffect(shader, "content");
+    private int put(int at, float a, float b, float c, float d) {
+        uniforms[at] = a;
+        uniforms[at + 1] = b;
+        uniforms[at + 2] = c;
+        uniforms[at + 3] = d;
+        return at + 4;
+    }
+
+    private void describe(int i, int capacity, int margin, boolean clear) {
+        LiquidGlassView view = shapes.get(i);
+        float width = view.getWidth(), height = view.getHeight(), left = 0, top = 0, scaleX = 1, scaleY = 1;
+        if (view != host) {
+            scaleX = Math.abs(view.getScaleX());
+            scaleY = Math.abs(view.getScaleY());
+            left = view.getLeft() + view.getTranslationX() + view.getPivotX() * (1 - view.getScaleX());
+            top = view.getTop() + view.getTranslationY() + view.getPivotY() * (1 - view.getScaleY());
         }
-        float blur = host.blurRadius;
-        return blur > 0.01f
-                ? RenderEffect.createChainEffect(glass, RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP))
-                : glass;
+        areas[4 * i] = Math.round(left - width * scaleX / 4);
+        areas[4 * i + 1] = Math.round(top - height * scaleY / 4);
+        areas[4 * i + 2] = Math.round(1.5f * width * scaleX);
+        areas[4 * i + 3] = Math.round(1.5f * height * scaleY);
+
+        float x = left + scaleX * (width / 2 + view.shiftX), y = top + scaleY * (height / 2 + view.shiftY);
+        float halfWidth = Math.max(width * scaleX * view.flexX / 2, 0.5f);
+        float halfHeight = Math.max(height * scaleY * view.flexY / 2, 0.5f);
+        view.budX = view.budY = 0;
+        view.budScale = 1;
+        if (view.presence < 1 && shapes.size() > 1) {
+            // Separates from the closest one like a drop, and takes its content along.
+            LiquidGlassView from = closest(view);
+            float there = Math.max(view.presence, 0);
+            view.budX = (centreX(from) - x) * (1 - there);
+            view.budY = (centreY(from) - y) * (1 - there);
+            view.budScale = 0.4f + 0.6f * there;
+            x += view.budX;
+            y += view.budY;
+            halfWidth *= view.budScale;
+            halfHeight *= view.budScale;
+        }
+
+        float half = Math.min(halfWidth, halfHeight);
+        float radius = Math.max(Math.min(view.cornerRadius, half), 0.01f);
+        float bevel = Float.isNaN(view.refractionHeight) ? clear ? Math.min(0.3f * half, 16 * density) : Math.min(0.4f * half, 20 * density)
+                : Math.min(view.refractionHeight, half);
+        float bend = Float.isNaN(view.refractionOffset) ? Math.min(0.8f * half, 40 * density) : view.refractionOffset;
+        float reach = LiquidGlassView.cornerReach(radius, half);
+        put(4 * i, margin + x, margin + y, halfWidth, halfHeight);
+        put(4 * (capacity + i), bevel, bend, Math.min(Math.max(view.presence, 0), 1), view.gloss);
+        put(4 * (2 * capacity + i), view.tintRed, view.tintGreen, view.tintBlue, view.tintAlpha);
+        putCorner(i, capacity, reach, LiquidGlassView.cornerExponent(radius, reach), Math.max(radius, bevel));
+    }
+
+    /** Somewhere far away. */
+    private void describeNothing(int i, int capacity) {
+        areas[4 * i + 2] = 0;
+        put(4 * i, -1e5f, -1e5f, 1, 1);
+        put(4 * (capacity + i), 1, 0, 0, 0);
+        put(4 * (2 * capacity + i), 0, 0, 0, 0);
+        putCorner(i, capacity, 1, 2, 1);
+    }
+
+    private void putCorner(int i, int capacity, float reach, float exponent, float normalRadius) {
+        int at = 12 * capacity + 3 * i;
+        uniforms[at] = reach;
+        uniforms[at + 1] = exponent;
+        uniforms[at + 2] = normalRadius;
+    }
+
+    private LiquidGlassView closest(LiquidGlassView view) {
+        LiquidGlassView closest = view;
+        double shortest = Double.MAX_VALUE;
+        for (LiquidGlassView other : shapes) {
+            if (other == view || other.presence < view.presence) continue;
+            double distance = Math.hypot(centreX(other) - centreX(view), centreY(other) - centreY(view));
+            if (distance < shortest) {
+                shortest = distance;
+                closest = other;
+            }
+        }
+        return closest;
+    }
+
+    private static float centreX(View view) {
+        return view.getLeft() + view.getTranslationX() + view.getWidth() / 2f;
+    }
+
+    private static float centreY(View view) {
+        return view.getTop() + view.getTranslationY() + view.getHeight() / 2f;
+    }
+
+    /** The radius that the system turns into the given standard deviation. */
+    private static float blurRadius(float sigma) {
+        return Math.max((sigma - 0.5f) * 1.7320508f, 0);
+    }
+
+    private RenderEffect createEffect(int capacity) {
+        synchronized (Shaders.class) {
+            RuntimeShader shader = Shaders.glass(capacity);
+            int at = 0;
+            for (String name : new String[]{"shape", "edge", "tint"}) {
+                shader.setFloatUniform(name, Arrays.copyOfRange(uniforms, at, at += 4 * capacity));
+            }
+            shader.setFloatUniform("corner", Arrays.copyOfRange(uniforms, at, at += 3 * capacity));
+            for (int i = 0; i < NAMES.length; i++) {
+                shader.setFloatUniform(NAMES[i], Arrays.copyOfRange(uniforms, at, at += SIZES[i]));
+            }
+            return RenderEffect.createRuntimeShaderEffect(shader, "content");
+        }
     }
 }

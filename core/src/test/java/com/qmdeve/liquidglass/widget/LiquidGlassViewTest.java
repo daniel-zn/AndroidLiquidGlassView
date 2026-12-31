@@ -74,11 +74,11 @@ public class LiquidGlassViewTest {
 
     private static final int W = TestWindow.WIDTH, H = TestWindow.HEIGHT;
 
-    private interface Property {
+    interface Property {
         void check(Random random) throws Exception;
     }
 
-    private static void forAll(int first, int count, Property property) {
+    static void forAll(int first, int count, Property property) {
         for (int seed = first; seed < first + count; seed++) {
             try {
                 property.check(new Random(seed * 0x9E3779B97F4A7C15L));  // similar seeds start out alike
@@ -92,11 +92,13 @@ public class LiquidGlassViewTest {
 
     /** Everything that determines what a glass looks like. */
     private static final class State implements Cloneable {
-        final float[] params = {40, 20, 70, 0.5f, 0, 1, 1, 1, 0};
+        /** Null as long as the default applies. */
+        final Float[] params = new Float[15];
         int left = 20, top = 40, width = 120, height = 100, pattern, extraChildX = -1;
         boolean bound, attached, shown = true;
 
         void setParam(LiquidGlassView glass, int i) {
+            if (params[i] == null) return;
             float v = params[i];
             switch (i) {
                 case 0: glass.setCornerRadius(v); break;
@@ -108,6 +110,12 @@ public class LiquidGlassViewTest {
                 case 6: glass.setTintColorGreen(v); break;
                 case 7: glass.setTintColorBlue(v); break;
                 case 8: glass.setTintAlpha(v); break;
+                case 9: glass.setStyle(v > 0.5f ? LiquidGlassView.STYLE_CLEAR : LiquidGlassView.STYLE_REGULAR); break;
+                case 10: glass.setAppearance(v < 0.33f ? 0 : v < 0.66f ? 1 : 2); break;
+                case 11: glass.setShadowEnabled(v < 0.5f); break;
+                case 12: glass.setLightAngle(v); break;
+                case 13: glass.setAdaptiveContentEnabled(v > 0.5f); break;
+                case 14: glass.setTouchEffectEnabled(v > 0.5f); break;
             }
         }
 
@@ -118,16 +126,25 @@ public class LiquidGlassViewTest {
                 if (attached) {
                     LiquidGlassView glass = new LiquidGlassView(window.activity);
                     for (int i = 0; i < params.length; i++) {
-                        if (Float.isNaN(params[i])) params[i] = Float.NEGATIVE_INFINITY;  // counts as too small
+                        if (params[i] != null && params[i].isNaN()) params[i] = Float.NEGATIVE_INFINITY;  // counts as too small
                         setParam(glass, i);
                     }
                     if (bound) glass.bind(window.source);
                     if (!shown) glass.setVisibility(View.INVISIBLE);
+                    glass.addView(label(window));
                     window.add(glass, left, top, width, height);
                 }
                 return window.frame();
             }
         }
+    }
+
+    /** Content of a glass, which may have to change along with it. */
+    private static View label(TestWindow window) {
+        View label = new View(window.activity);
+        label.setBackgroundColor(0xFF204060);
+        label.setLayoutParams(new FrameLayout.LayoutParams(12, 9));
+        return label;
     }
 
     private static View extraChild(TestWindow window, int x) {
@@ -145,6 +162,7 @@ public class LiquidGlassViewTest {
             try (TestWindow window = new TestWindow()) {
                 State state = new State();
                 LiquidGlassView glass = glass(window, state.left, state.top, state.width, state.height);
+                glass.addView(label(window));
                 state.attached = state.bound = true;
                 View child = null;
                 // A device keeps showing the last recording, but the simulator redraws everything from
@@ -158,8 +176,8 @@ public class LiquidGlassViewTest {
                         case 0: case 1: case 2:
                             int i = random.nextInt(state.params.length);
                             float[] odd = {Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, 0f, -1f};
-                            state.params[i] = random.nextInt(8) == 0 ? odd[random.nextInt(odd.length)]
-                                    : random.nextFloat() * new float[]{99, 60, 130, 1, 12, 1, 1, 1, 1}[i];
+                            state.params[i] = random.nextInt(8) == 0 && i < 9 ? odd[random.nextInt(odd.length)]
+                                    : random.nextFloat() * new float[]{99, 60, 130, 1, 12, 1, 1, 1, 1, 1, 1, 1, 360, 1, 1}[i];
                             state.setParam(glass, i);
                             break;
                         case 3:
@@ -184,7 +202,9 @@ public class LiquidGlassViewTest {
                             break;
                         case 6:
                             state.shown = !state.shown;
-                            glass.setVisibility(state.shown ? View.VISIBLE : View.INVISIBLE);
+                            if (random.nextBoolean()) glass.setVisibility(state.shown ? View.VISIBLE : View.INVISIBLE);
+                            else if (state.shown) glass.materialize();
+                            else glass.dematerialize();
                             break;
                         case 7:
                             recorded = Math.max(recorded, window.source.recordings);
@@ -216,6 +236,7 @@ public class LiquidGlassViewTest {
                             TestWindow.idleFor(random.nextInt(150));
                             break;
                         default:
+                            TestWindow.idleFor(1500);  // until transitions are over
                             assertSame(history.toString(), state.renderFresh(), window.frame());
                             if (state.attached && state.bound && state.shown) {
                                 assertTrue(history + "missed a change", window.source.recordings > recorded);
@@ -309,7 +330,7 @@ public class LiquidGlassViewTest {
 
     // ---- The bugs fixed so far ----
 
-    private static LiquidGlassView glass(TestWindow window, int left, int top, int width, int height) {
+    static LiquidGlassView glass(TestWindow window, int left, int top, int width, int height) {
         LiquidGlassView glass = new LiquidGlassView(window.activity);
         glass.bind(window.source);
         return window.add(glass, left, top, width, height);
@@ -322,15 +343,22 @@ public class LiquidGlassViewTest {
             try (TestWindow window = new TestWindow()) {
                 int[] plain = window.frame();
                 LiquidGlassView glass = glass(window, 20, 40, 120, 100);
+                glass.setStyle(LiquidGlassView.STYLE_CLEAR);
                 glass.setBlurRadius(1 + random.nextInt(49));
                 window.frame();
                 glass.setBlurRadius(-random.nextInt(2));
-                int[] pixels = window.frame();
-                for (int y = 70; y < 110; y++) {
-                    for (int x = 50; x < 110; x++) assertEquals(plain[y * W + x], pixels[y * W + x]);
-                }
+                assertCentreEquals(plain, window.frame());
             }
         });
+    }
+
+    /** Compares what is behind the flat part of a clear glass at 20, 40 with a size of 120 x 100. */
+    private static void assertCentreEquals(int[] expected, int[] actual) {
+        for (int y = 80; y < 100; y++) {
+            for (int x = 60; x < 100; x++) {
+                assertEquals("at " + x + "," + y, expected[y * W + x], actual[y * W + x]);
+            }
+        }
     }
 
     /** 34d2c51: glasses shared their parameters. */
@@ -341,13 +369,14 @@ public class LiquidGlassViewTest {
                 State one = new State();
                 LiquidGlassView first = glass(window, 0, 0, W, 90);
                 LiquidGlassView second = glass(window, 0, 100, W, 100);
+                first.setShadowEnabled(false);  // reaches the other one
                 second.setBlurRadius(random.nextInt(10));
                 int[] before = window.frame();
-                for (int i = 0; i < one.params.length; i++) {
+                for (int i = 0; i < 11; i++) {
                     one.params[i] = random.nextFloat() * (i < 3 ? 100 : 1);
                     one.setParam(first, i);
                 }
-                second.setDispersion(0.5f);  // unchanged, but makes it apply its parameters again
+                second.setDispersion(0.35f);  // unchanged, but makes it apply its parameters again
                 int[] after = window.frame();
                 for (int i = 100 * W; i < W * H; i++) assertEquals(before[i], after[i]);
             }
@@ -356,7 +385,7 @@ public class LiquidGlassViewTest {
 
     /** 00d9454: drawing into a software canvas crashed. */
     @Test
-    public void softwareCanvasShowsOnlyTheChildren() {
+    public void softwareCanvasShowsTheFallback() {
         try (TestWindow window = new TestWindow()) {
             LiquidGlassView glass = glass(window, 0, 0, 100, 100);
             glass.setCornerRadius(0);
@@ -367,7 +396,7 @@ public class LiquidGlassViewTest {
             Bitmap bitmap = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888);
             glass.draw(new Canvas(bitmap));
             assertEquals(Color.RED, bitmap.getPixel(25, 50));
-            assertEquals(0, bitmap.getPixel(75, 50));
+            assertEquals("frosted", 191, Color.alpha(bitmap.getPixel(75, 50)), 1);
         }
     }
 
@@ -389,10 +418,19 @@ public class LiquidGlassViewTest {
         }
     }
 
+    /** Leaves only the refraction. */
+    private static LiquidGlassView optics(LiquidGlassView glass) {
+        glass.setStyle(LiquidGlassView.STYLE_CLEAR);
+        glass.setBlurRadius(0);
+        glass.setShadowEnabled(false);
+        glass.gloss = 0;
+        return glass;
+    }
+
     private static int[] sampledCoordinates(int width, int height, float radius, float rim, float offset) {
         try (TestWindow window = new TestWindow()) {
             window.source.addView(new Coordinates(window.activity));
-            LiquidGlassView glass = glass(window, 0, 0, width, height);
+            LiquidGlassView glass = optics(glass(window, 0, 0, width, height));
             glass.setCornerRadius(radius);
             glass.setRefractionHeight(rim);
             glass.setRefractionOffset(offset);
@@ -401,7 +439,7 @@ public class LiquidGlassViewTest {
         }
     }
 
-    private static int distance(int a, int b) {
+    static int distance(int a, int b) {
         return Math.max(Math.abs(Color.red(a) - Color.red(b)), Math.abs(Color.green(a) - Color.green(b)));
     }
 
@@ -469,10 +507,14 @@ public class LiquidGlassViewTest {
         });
     }
 
-    /** Signed distance of a pixel to the outline of a rounded rectangle, negative inside. */
+    /** Roughly the signed distance of a pixel to the outline of a glass, negative inside. */
     private static double distanceToEdge(int x, int y, int width, int height, float r) {
-        double qx = Math.abs(x + 0.5 - width / 2f) - (width / 2f - r), qy = Math.abs(y + 0.5 - height / 2f) - (height / 2f - r);
-        return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+        float reach = Math.max(LiquidGlassView.cornerReach(r, Math.min(width, height) / 2f), 0.01f);
+        double e = r == 0 ? 2 : LiquidGlassView.cornerExponent(r, reach);
+        double ax = Math.abs(x + 0.5 - width / 2f) - (width / 2f - reach), ay = Math.abs(y + 0.5 - height / 2f) - (height / 2f - reach);
+        if (Math.min(ax, ay) <= 0) return Math.max(ax, ay) - reach;
+        double norm = Math.pow(Math.pow(ax, e) + Math.pow(ay, e), 1 / e);
+        return (norm - reach) * norm / Math.hypot(ax, ay);
     }
 
     private static void touch(View view, long down, long at, int action, float x, float y) {
@@ -486,33 +528,41 @@ public class LiquidGlassViewTest {
     public void elasticStretchFollowsTheDirectionAndSettles() {
         forAll(0, 20, random -> {
             try (TestWindow window = new TestWindow()) {
-                View view = window.add(new View(window.activity), 0, 0, 50, 50);
-                ElasticMotion motion = new ElasticMotion(view);
+                LiquidGlassView glass = glass(window, 50, 50, 50, 50);
+                glass.setElasticEnabled(true);
+                glass.setDraggableEnabled(true);
                 double angle = random.nextDouble() * 2 * Math.PI, speed = 0.1 + random.nextDouble() * 2;
                 double vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
                 if (Math.abs(Math.abs(vx) - Math.abs(vy)) < 0.05) return;
                 window.frame();
                 long down = SystemClock.uptimeMillis();
                 for (int t = 0; t <= 160; t += 8) {
-                    MotionEvent event = MotionEvent.obtain(down, down + t, t == 0 ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_MOVE,
-                            (float) (vx * t), (float) (vy * t), 0);
-                    motion.onTouch(event);
-                    event.recycle();
+                    int action = t == 0 ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_MOVE;
+                    touchScreen(window, glass, down, down + t, action, (float) (75 + vx * t), (float) (75 + vy * t));
                     TestWindow.idleFor(8);
                 }
-                float along = Math.abs(vx) > Math.abs(vy) ? view.getScaleX() : view.getScaleY();
-                float across = Math.abs(vx) > Math.abs(vy) ? view.getScaleY() : view.getScaleX();
+                boolean horizontal = Math.abs(vx) > Math.abs(vy);
+                float along = horizontal ? glass.flexX : glass.flexY, across = horizontal ? glass.flexY : glass.flexX;
                 assertTrue("along " + along + ", across " + across, along > 1 && across < 1);
-                if (random.nextBoolean()) {
-                    MotionEvent up = MotionEvent.obtain(down, down + 168, MotionEvent.ACTION_UP, 0, 0, 0);
-                    motion.onTouch(up);
-                    up.recycle();
+                assertEquals("keeps its area", 1, along * across, 1e-5);
+                if (random.nextBoolean()) {  // the finger may also just rest
+                    touchScreen(window, glass, down, down + 168, MotionEvent.ACTION_UP, 0, 0);
                 }
                 TestWindow.idleFor(3000);
-                assertEquals(1f, view.getScaleX(), 0f);
-                assertEquals(1f, view.getScaleY(), 0f);
+                assertEquals(1f, glass.flexX, 0f);
+                assertEquals(1f, glass.flexY, 0f);
             }
         });
+    }
+
+    /** Sends an event as the system would: the place on the screen is given, that in the view follows from it. */
+    static void touchScreen(TestWindow window, View view, long down, long at, int action, float x, float y) {
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        MotionEvent event = MotionEvent.obtain(down, at, action, x, y, 0);
+        event.offsetLocation(-location[0], -location[1]);
+        view.dispatchTouchEvent(event);
+        event.recycle();
     }
 
     // ---- Violated invariants found by the proofs ----
@@ -542,15 +592,13 @@ public class LiquidGlassViewTest {
                 window.frame();
                 LiquidGlassView glass = new LiquidGlassView(window.activity);
                 glass.bind(scroller);
+                optics(glass);
                 window.add(glass, 20, 40, 120, 100);
                 window.frame();
                 scroller.scrollTo(0, random.nextInt(500));
                 int[] with = window.frame();
                 glass.setVisibility(View.INVISIBLE);
-                int[] without = window.frame();
-                for (int y = 70; y < 110; y++) {
-                    for (int x = 50; x < 110; x++) assertEquals(without[y * W + x], with[y * W + x]);
-                }
+                assertCentreEquals(window.frame(), with);
             }
         });
     }
@@ -567,7 +615,7 @@ public class LiquidGlassViewTest {
                 window.source.setVisibility(View.INVISIBLE);
                 int width = 12 + random.nextInt(W - 12), height = 12 + random.nextInt(H - 12);
                 float radius = random.nextInt(120);
-                LiquidGlassView glass = glass(window, 0, 0, width, height);
+                LiquidGlassView glass = optics(glass(window, 0, 0, width, height));
                 glass.setCornerRadius(radius);
                 glass.setRefractionHeight(12 + random.nextInt(39));
                 glass.setRefractionOffset(20 + random.nextInt(101));
@@ -595,7 +643,7 @@ public class LiquidGlassViewTest {
                 float[] tint = {random.nextFloat(), random.nextFloat(), random.nextFloat(), random.nextFloat()};
                 window.root.setBackgroundColor(below);
                 window.source.removeAllViews();
-                LiquidGlassView glass = glass(window, 20, 40, 120, 100);
+                LiquidGlassView glass = optics(glass(window, 20, 40, 120, 100));
                 glass.setTintColorRed(tint[0]);
                 glass.setTintColorGreen(tint[1]);
                 glass.setTintColorBlue(tint[2]);
@@ -647,7 +695,8 @@ public class LiquidGlassViewTest {
             long down = SystemClock.uptimeMillis();
             touch(glass, down, down, MotionEvent.ACTION_DOWN, 50, 50);
             TestWindow.idleFor(1000);
-            assertEquals(1.02f, glass.getScaleX(), 0.001f);
+            assertEquals(128 / 120f, glass.flexX, 0.001f);
+            assertEquals(108 / 100f, glass.flexY, 0.001f);
             glass.setTouchEffectEnabled(false);
             TestWindow.idleFor(3000);
             assertArrayEquals(before, window.frame());
@@ -732,32 +781,43 @@ public class LiquidGlassViewTest {
     public void discardedRecordingsAreRestored() {
         try (TestWindow window = new TestWindow()) {
             LiquidGlassView glass = glass(window, 20, 40, 120, 100);
-            GlassRenderer renderer = ReflectionHelpers.getField(glass, "glass");
+            Backdrop renderer = ReflectionHelpers.<Binding>getField(glass, "binding").backdrop;
             GlassSource source = ReflectionHelpers.getField(renderer, "source");
-            RenderNode node = ReflectionHelpers.getField(renderer, "node");
+            RenderNode blurred = ReflectionHelpers.getField(renderer, "blurred");
             window.frame();
             window.pattern.change();
             window.frame();
             int[] before = window.frame();
-            for (RenderNode discarded : new RenderNode[]{node, source.node}) {
+            for (RenderNode discarded : new RenderNode[]{renderer.node, renderer.averages, blurred, source.node}) {
                 discarded.discardDisplayList();
                 assertArrayEquals(before, window.frame());
             }
         }
     }
 
-    /** Before Android 13 there is no effect, only the children. */
+    /** Before Android 13 there are no optics, but there is something to read the content on. */
     @Test
     @Config(sdk = 32)
-    public void olderVersionsDrawOnlyTheChildren() {
+    public void olderVersionsDrawTheFallback() {
         try (TestWindow window = new TestWindow()) {
             LiquidGlassView glass = glass(window, 20, 40, 120, 100);
-            for (int i = 0; i < 9; i++) new State().setParam(glass, i);
+            State state = new State();
+            for (int i = 0; i < state.params.length; i++) {
+                state.params[i] = 0.4f;
+                state.setParam(glass, i);
+            }
             glass.setVisibility(View.INVISIBLE);
             int[] without = window.frame();
             glass.setVisibility(View.VISIBLE);
-            assertArrayEquals(without, window.frame());
+            int[] with = window.frame();
+            for (int i = 0; i < with.length; i++) {
+                double edge = distanceToEdge(i % W - 20, i / W - 40, 120, 100, 0.4f);
+                if (edge > 1) assertEquals(without[i], with[i]);
+                else if (edge < -1) assertTrue(without[i] != with[i]);
+            }
             assertNull(window.source.getTag(R.id.liquid_glass_source));
+            glass.bind(null);
+            assertArrayEquals(without, window.frame());
         }
     }
 }

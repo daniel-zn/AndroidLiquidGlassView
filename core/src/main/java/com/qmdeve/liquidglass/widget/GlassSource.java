@@ -65,11 +65,11 @@ final class GlassSource extends Drawable implements View.OnAttachStateChangeList
     private static final ThreadLocal<List<GlassSource>> ACTIVE = ThreadLocal.withInitial(ArrayList::new);
 
     final RenderNode node = new RenderNode("LiquidGlassSource");
-    private final ViewGroup target;
+    final ViewGroup target;
     private final int[] location = new int[2];
     private int users;
     private int version;
-    private boolean recording;
+    boolean recording;
     private boolean stale = true;
 
     private GlassSource(ViewGroup target) {
@@ -101,6 +101,15 @@ final class GlassSource extends Drawable implements View.OnAttachStateChangeList
 
     void invalidate() {
         stale = true;
+    }
+
+    /** Glass that changes does not make the views around it dirty, but they may be sampled as well. */
+    static void contentChanged(View glass) {
+        for (GlassSource source : ACTIVE.get()) {
+            for (Object v = glass; v instanceof View && !source.stale; v = ((View) v).getParent()) {
+                if (v == source.target) source.stale = true;
+            }
+        }
     }
 
     /** Must run for every frame of the host's window, even if the host itself is hidden. */
