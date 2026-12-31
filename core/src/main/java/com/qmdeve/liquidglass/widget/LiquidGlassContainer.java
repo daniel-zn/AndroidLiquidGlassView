@@ -99,7 +99,7 @@ public class LiquidGlassContainer extends FrameLayout {
      * @param px float
      */
     public void setSpacing(float px) {
-        spacing = LiquidGlassView.clamp(px, 0f, Float.MAX_VALUE);
+        spacing = LiquidGlassView.clamp(px, 0f, 10_000f);
         super.invalidate();
     }
 

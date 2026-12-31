@@ -125,6 +125,12 @@ layout = [size_w >= 1, src_w >= 0, margin >= 9, node_w == size_w + 2 * margin]
 tap = Real("tap")
 sample = lo(hi(tap, start_b), end_b)
 proved("every sample is inside the backdrop and never hits the average colours", layout, And(sample >= 8.5, sample <= node_w - 0.5))
+first_px = lo(hi(margin - src, 0), node_w - 1)
+end_px = hi(lo(margin - src + src_w, node_w), first_px + 1)
+overlap = [src_w >= 1, margin - src + src_w > 8, margin - src < node_w]
+proved("the blurred copy is a part of the backdrop with nothing but the source on it", layout + [src_w >= 1, margin - src + src_w > 0, margin - src < node_w],
+       And(0 <= first_px, first_px < end_px, end_px <= node_w, first_px >= margin - src, end_px <= margin - src + src_w))
+proved("every sample is on the blurred copy", layout + overlap, And(sample >= first_px + 0.5, sample <= end_px - 0.5))
 proved("what is on the source is sampled there", layout + [src >= 0, src + size_w <= src_w, tap >= margin + 0.5, tap <= margin + size_w - 0.5], sample == tap)
 size, off, tap2 = Reals("size off tap2")
 refuted("every sample is inside the glass", [size == 144, off == -210, tap2 == Q(1, 2) - off, Q(1, 2) <= size],

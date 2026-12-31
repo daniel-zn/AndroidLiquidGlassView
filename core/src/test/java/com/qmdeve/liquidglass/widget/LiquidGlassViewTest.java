@@ -176,7 +176,7 @@ public class LiquidGlassViewTest {
                         case 0: case 1: case 2:
                             int i = random.nextInt(state.params.length);
                             float[] odd = {Float.NaN, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, 0f, -1f};
-                            state.params[i] = random.nextInt(8) == 0 && i < 9 ? odd[random.nextInt(odd.length)]
+                            state.params[i] = random.nextInt(8) == 0 && (i < 9 || i == 12) ? odd[random.nextInt(odd.length)]
                                     : random.nextFloat() * new float[]{99, 60, 130, 1, 12, 1, 1, 1, 1, 1, 1, 1, 360, 1, 1}[i];
                             state.setParam(glass, i);
                             break;

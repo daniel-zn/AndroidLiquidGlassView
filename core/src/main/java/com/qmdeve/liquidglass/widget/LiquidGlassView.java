@@ -350,7 +350,7 @@ public class LiquidGlassView extends FrameLayout {
      * @param degrees clockwise from the top. By default the top, or the top left for {@link #STYLE_CLEAR}.
      */
     public void setLightAngle(float degrees) {
-        lightAngle = degrees;
+        lightAngle = degrees % 360;  // NaN for infinity, which is the default
         redraw();
     }
 

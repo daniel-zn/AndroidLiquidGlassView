@@ -145,6 +145,42 @@ public class EffectsTest {
         });
     }
 
+    /** Where the source ends its last colour goes on, instead of a gap that what is below shines through. */
+    @Test
+    public void glassIsWholeAtTheEdgeOfTheSource() {
+        forAll(0, 16, random -> {
+            try (TestWindow window = new TestWindow()) {
+                plain(window, Color.WHITE);
+                window.root.setBackgroundColor(Color.BLACK);
+                window.source.setVisibility(View.INVISIBLE);  // only seen through the glass
+                window.source.setLayoutParams(at(0, 0, 100, 120));
+                LiquidGlassView glass = glass(window, random.nextInt(75), random.nextInt(95), 50, 50);
+                glass.setCornerRadius(0);
+                glass.setBlurRadius(random.nextInt(50));
+                glass.setAppearance(LiquidGlassView.APPEARANCE_LIGHT);
+                if (random.nextBoolean()) glass.setStyle(LiquidGlassView.STYLE_CLEAR);
+                int[] pixels = window.frame();
+                for (int y = 5; y < 45; y++) {
+                    for (int x = 5; x < 45; x++) {
+                        int color = pixels[(glass.getTop() + y) * W + glass.getLeft() + x];
+                        assertTrue("at " + x + "," + y + ": " + Integer.toHexString(color), Color.green(color) > 235);
+                    }
+                }
+            }
+        });
+    }
+
+    /** With nothing behind it, the glass goes with the system, which is light here. */
+    @Test
+    public void glassOverNothingIsLight() {
+        try (TestWindow window = new TestWindow()) {
+            window.source.removeAllViews();
+            window.root.setBackgroundColor(0xFF808080);
+            glass(window, 20, 40, 60, 60);
+            assertTrue(brightness(window.frame()[70 * W + 50]) > 0.6);
+        }
+    }
+
     /** The line around the glass fades out over its whole width, with and without a shadow. */
     @Test
     @Config(sdk = 36, qualifiers = "xxxhdpi")

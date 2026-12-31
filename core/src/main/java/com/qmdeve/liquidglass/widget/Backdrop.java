@@ -61,7 +61,7 @@ abstract class Backdrop implements ViewTreeObserver.OnDrawListener {
     private final GlassSource source;
     private final RenderNode blurred = new RenderNode("LiquidGlassBackdrop");
     private final int[] location = new int[2];
-    private int x, y, version, margin;
+    private int x, y, version, width, height, margin;
     private float blur;
 
     Backdrop(ViewGroup host, ViewGroup target) {
@@ -112,7 +112,9 @@ abstract class Backdrop implements ViewTreeObserver.OnDrawListener {
      */
     boolean sample(int margin, float blurRadius, int[] areas, boolean areasChanged) {
         int width = host.getWidth() + 2 * margin, height = host.getHeight() + 2 * margin;
-        boolean resized = blurred.setPosition(0, 0, width, height) | margin != this.margin;
+        boolean resized = width != this.width || height != this.height || margin != this.margin;
+        this.width = width;
+        this.height = height;
         node.setPosition(-margin, -margin, width - margin, height - margin);
         this.margin = margin;
         if (blurRadius != blur) {
@@ -127,13 +129,17 @@ abstract class Backdrop implements ViewTreeObserver.OnDrawListener {
             version = current;
             x = location[0];
             y = location[1];
+            // Only what is on the source, so that the blur continues the colours at its edges.
+            int left = Math.min(Math.max(margin - x, 0), width - 1), top = Math.min(Math.max(margin - y, 0), height - 1);
+            blurred.setPosition(left, top, Math.max(Math.min(margin - x + source.target.getWidth(), width), left + 1),
+                    Math.max(Math.min(margin - y + source.target.getHeight(), height), top + 1));
             // Row 8 is the first one below the slots.
             bounds.left = Math.min(Math.max(margin - x, Shaders.SLOT) + 0.5f, width - 0.5f);
             bounds.top = Math.min(Math.max(margin - y, Shaders.SLOT) + 0.5f, height - 0.5f);
             bounds.right = Math.max(Math.min(margin - x + source.target.getWidth(), width) - 0.5f, bounds.left);
             bounds.bottom = Math.max(Math.min(margin - y + source.target.getHeight(), height) - 0.5f, bounds.top);
             Canvas canvas = blurred.beginRecording();
-            canvas.translate(margin - x, margin - y);
+            canvas.translate(margin - x - left, margin - y - top);
             canvas.drawRenderNode(source.node);
             blurred.endRecording();
         }

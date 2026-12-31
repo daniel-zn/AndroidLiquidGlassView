@@ -17,10 +17,14 @@
 
 ## Characteristic
 - **Realistic `liquid glass` effect - Physically-based `refraction` and `dispersion` effects**
-- **Height can be customized - support the adjustment of rounded corner radius, refraction height, refraction offset, dispersion parameters, blur radius, tone, etc**
+- **Adapts like the original - light or dark, blur, thickness and shadow follow from what is behind the glass and from its size**
+- **Moves like the original - glasses merge like drops, form by bending light, glow and stretch under the finger**
+- **Controls included - slider, switch and tabs with a knob that lifts off as a lens, and a scroll edge**
+- **Highly customizable - rounded corner radius, refraction height, refraction offset, dispersion parameters, blur radius, tone, etc**
+- **Works only when something changed**
 
 <div class="warning" style="padding: 10px; border-left: 4px solid #f0ad4e; background-color: #fcf8e3; margin: 10px 0;">
-On devices below <strong>Android 13</strong>, the view will maintain a transparent background and will not render any effects
+The optics need <strong>Android 13</strong>. Older devices show a plain translucent shape instead
 </div>
 
 ## Preview
