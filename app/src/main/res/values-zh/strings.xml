@@ -7,4 +7,18 @@
     <string name="corner">圆角半径</string>
     <string name="custom_background">自定义背景</string>
     <string name="a1">您的设备不支持选择图片</string>
- </resources>
+    <string name="showcase">效果展示</string>
+    <string name="clear_glass">透明玻璃</string>
+    <string name="spacing">融合距离</string>
+    <string name="back">返回</string>
+    <string name="add">添加</string>
+    <string name="more">更多</string>
+    <string name="menu_2">分享</string>
+    <string name="menu_3">关闭</string>
+    <string name="home">主页</string>
+    <string name="search">搜索</string>
+    <string name="library">资料库</string>
+    <string name="settings">设置</string>
+    <string name="regular">标准</string>
+    <string name="clear">透明</string>
+</resources>

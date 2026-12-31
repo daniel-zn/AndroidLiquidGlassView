@@ -17,6 +17,9 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".ShowcaseActivity"
+            android:exported="false" />
+        <activity
             android:name=".LiquidGlassViewActivity"
             android:exported="false" />
         <activity

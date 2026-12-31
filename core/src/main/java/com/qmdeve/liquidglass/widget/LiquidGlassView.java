@@ -39,10 +39,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RenderEffect;
-import android.graphics.RenderNode;
-import android.graphics.RuntimeShader;
-import android.graphics.Shader;
 import android.os.Build;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
@@ -108,9 +104,8 @@ public class LiquidGlassView extends FrameLayout {
 
     // The content of the glass goes through these if it has to change along with the glass.
     private boolean adaptiveContentEnabled;
-    private RenderNode content, ink;
+    private Ink ink;
     private int slot;
-    private float inkBlur = -1, inkAppearance, inkDecided;
 
     public LiquidGlassView(@NonNull Context context) {
         this(context, null);
@@ -546,49 +541,24 @@ public class LiquidGlassView extends FrameLayout {
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private void drawContent(Canvas canvas) {
-        if (content == null) {
-            content = new RenderNode("LiquidGlassContent");
-            ink = new RenderNode("LiquidGlassInk");
-        }
-        content.setPosition(0, 0, getWidth(), getHeight());
-        super.dispatchDraw(content.beginRecording());
-        content.endRecording();
-        updateInk((GlassRenderer) drawnBy().backdrop, slot);
-        canvas.drawRenderNode(ink);
+        if (ink == null) ink = new Ink();
+        super.dispatchDraw(ink.beginRecording(getWidth(), getHeight()));
+        ink.endRecording();
+        drawInk(canvas, ink);
+    }
+
+    /** Draws something with the size of this view the way the glass would show it as its content. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    void drawInk(Canvas canvas, Ink ink) {
+        ink.update((GlassRenderer) drawnBy().backdrop, slot, presence, density, adaptiveContentEnabled);
+        ink.draw(canvas);
     }
 
     /** Called whenever the glass changed. The slot tells where to find the colour behind this view. */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     void updateInk(GlassRenderer glass, int slot) {
         this.slot = slot;
-        if (ink == null) return;
-        int margin = Shaders.SLOT;
-        ink.setPosition(-margin, -margin, getWidth() + margin, getHeight() + margin);
-        ink.setAlpha(Math.min(presence, 1));
-        float blur = Math.max(1 - presence, 0) * 8 * density;
-        float decided = adaptiveContentEnabled ? glass.decided : 1, appearance = adaptiveContentEnabled ? glass.appearance : 1;
-        if (blur != inkBlur || decided != inkDecided || appearance != inkAppearance) {
-            inkBlur = blur;
-            inkDecided = decided;
-            inkAppearance = appearance;
-            RenderEffect effect;
-            synchronized (Shaders.class) {
-                RuntimeShader shader = Shaders.ink();
-                shader.setFloatUniform("appearance", appearance, decided);
-                effect = RenderEffect.createRuntimeShaderEffect(shader, "content");
-            }
-            ink.setRenderEffect(blur <= 0.01f ? effect
-                    : RenderEffect.createChainEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.DECAL), effect));
-        }
-        Canvas canvas = ink.beginRecording();
-        canvas.save();
-        canvas.translate(margin, margin);
-        canvas.drawRenderNode(content);
-        canvas.restore();
-        canvas.clipRect(0, 0, margin, margin);
-        canvas.translate(-slot * margin, 0);
-        canvas.drawRenderNode(glass.averages);
-        ink.endRecording();
+        if (ink != null) ink.update(glass, slot, presence, density, adaptiveContentEnabled);
     }
 
     private GlassMotion motion() {

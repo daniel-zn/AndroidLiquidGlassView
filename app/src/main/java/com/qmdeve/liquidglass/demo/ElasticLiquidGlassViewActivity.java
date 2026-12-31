@@ -53,5 +53,6 @@ public class ElasticLiquidGlassViewActivity extends BackgroundActivity {
         liquidGlassView.bind(findViewById(R.id.content_container));
         liquidGlassView.setDraggableEnabled(true);
         liquidGlassView.setElasticEnabled(true);
+        liquidGlassView.setTouchEffectEnabled(true);
     }
 }

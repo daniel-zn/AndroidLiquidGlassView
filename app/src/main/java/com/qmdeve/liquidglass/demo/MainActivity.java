@@ -50,6 +50,7 @@ public class MainActivity extends AppCompatActivity {
         Utils.transparentStatusBar(getWindow());
         Utils.transparentNavigationBar(getWindow());
 
+        findViewById(R.id.showcase).setOnClickListener(v -> startActivity(new Intent(this, ShowcaseActivity.class)));
         findViewById(R.id.liquidglassview).setOnClickListener(v -> startActivity(new Intent(this, LiquidGlassViewActivity.class)));
         findViewById(R.id.elasticliquidglassview).setOnClickListener(v -> startActivity(new Intent(this, ElasticLiquidGlassViewActivity.class)));
         findViewById(R.id.toucheffectview).setOnClickListener(v -> startActivity(new Intent(this, TouchEffectActivity.class)));

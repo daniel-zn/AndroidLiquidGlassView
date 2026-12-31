@@ -172,6 +172,33 @@ public class EffectsTest {
         });
     }
 
+    /** The glass needs its parent to stop clipping. That must not show in anything else. */
+    @Test
+    public void otherViewsStayClipped() {
+        forAll(0, 8, random -> {
+            try (TestWindow window = new TestWindow()) {
+                View large = new View(window.activity) {
+                    @Override
+                    protected void onDraw(android.graphics.Canvas canvas) {
+                        canvas.drawColor(Color.RED);
+                    }
+                };
+                window.add(large, 10 + random.nextInt(20), 10, 30, 30);
+                int[] before = window.frame();
+                View glass = random.nextBoolean() ? glass(window, 100, 100, 40, 40) : control(window, random.nextInt(3));
+                glass.setVisibility(View.INVISIBLE);
+                assertArrayEquals(before, window.frame());
+                window.root.removeView(glass);
+                large.setLayoutParams(at(40 + random.nextInt(20), 20, 50, 20));
+                int[] after = window.frame();
+                for (int i = 0; i < W * H; i++) {
+                    boolean inside = i % W >= large.getLeft() && i % W < large.getRight() && i / W >= 20 && i / W < 40;
+                    assertEquals("at " + i % W + "," + i / W, inside, after[i] == Color.RED);
+                }
+            }
+        });
+    }
+
     // ---- Merging ----
 
     private static FrameLayout.LayoutParams at(int left, int top, int width, int height) {

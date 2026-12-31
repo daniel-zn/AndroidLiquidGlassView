@@ -37,8 +37,9 @@ import android.view.ViewGroup;
 
 import androidx.activity.EdgeToEdge;
 
-import com.google.android.material.slider.Slider;
 import com.qmdeve.liquidglass.demo.util.Utils;
+import com.qmdeve.liquidglass.widget.LiquidGlassSlider;
+import com.qmdeve.liquidglass.widget.LiquidGlassTabs;
 import com.qmdeve.liquidglass.widget.LiquidGlassView;
 
 public class LiquidGlassViewActivity extends BackgroundActivity {
@@ -65,20 +66,25 @@ public class LiquidGlassViewActivity extends BackgroundActivity {
         glass.bind(findViewById(R.id.content_container));
         glass.setDraggableEnabled(true);
 
+        glass.setTouchEffectEnabled(true);
+
+        LiquidGlassTabs style = findViewById(R.id.style);
+        style.addTab(getString(R.string.regular), null);
+        style.addTab(getString(R.string.clear), null);
+        style.bind(findViewById(R.id.images_container));
+        style.setOnTabSelectedListener((tabs, index) -> glass.setStyle(index));
+
+        // They start out where the glass is by default at this size.
         slider(R.id.setCorner, 0, 99, 40, v -> glass.setCornerRadius(Utils.dp2px(getResources(), v)));
         slider(R.id.setRefractionHeight, 12, 50, 20, v -> glass.setRefractionHeight(Utils.dp2px(getResources(), v)));
-        slider(R.id.setRefractionOffset, 20, 120, 70, v -> glass.setRefractionOffset(Utils.dp2px(getResources(), v)));
-        slider(R.id.setBlurRadius, 0, 50, 0, glass::setBlurRadius);
-        slider(R.id.setDispersion, 0, 1, 0.5f, glass::setDispersion);
+        slider(R.id.setRefractionOffset, 20, 120, 40, v -> glass.setRefractionOffset(Utils.dp2px(getResources(), v)));
+        slider(R.id.setBlurRadius, 0, 50, 50, glass::setBlurRadius);
+        slider(R.id.setDispersion, 0, 1, 0.35f, glass::setDispersion);
     }
 
     private void slider(int id, float from, float to, float value, Setter setter) {
-        Slider slider = findViewById(id);
-        slider.setValueFrom(from);
-        slider.setValueTo(to);
-        slider.setValue(value);
-        slider.addOnChangeListener((s, v, fromUser) -> {
-            if (fromUser) setter.set(v);
-        });
+        LiquidGlassSlider slider = findViewById(id);
+        slider.setValue((value - from) / (to - from));
+        slider.setOnValueChangeListener((s, v, fromUser) -> setter.set(from + v * (to - from)));
     }
 }

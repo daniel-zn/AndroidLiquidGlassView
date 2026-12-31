@@ -50,7 +50,7 @@ public class TouchEffectActivity extends AppCompatActivity {
         LiquidGlassView liquidGlassView = findViewById(R.id.liquid_glass_view);
         liquidGlassView.bind(findViewById(R.id.content_container));
         liquidGlassView.setTouchEffectEnabled(true);
-        liquidGlassView.setCornerRadius(Utils.dp2px(getResources(), 40));
-        liquidGlassView.setBlurRadius(15f);
+        liquidGlassView.setElasticEnabled(true);
+        liquidGlassView.setLightFollowsDevice(true);
     }
 }

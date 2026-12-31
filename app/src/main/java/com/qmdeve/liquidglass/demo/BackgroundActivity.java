@@ -60,15 +60,17 @@ abstract class BackgroundActivity extends AppCompatActivity {
         ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) button.getLayoutParams();
         params.topMargin = (int) (Utils.getStatusBarHeight(this) + Utils.dp2px(getResources(), 6));
         button.setLayoutParams(params);
-        button.setOnClickListener(v -> {
-            if (ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(this)) {
-                pickMedia.launch(new PickVisualMediaRequest.Builder()
-                        .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
-                        .build());
-            } else {
-                Toast.makeText(this, R.string.a1, Toast.LENGTH_SHORT).show();
-            }
-        });
+        button.setOnClickListener(v -> pickBackground());
+    }
+
+    protected void pickBackground() {
+        if (ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(this)) {
+            pickMedia.launch(new PickVisualMediaRequest.Builder()
+                    .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                    .build());
+        } else {
+            Toast.makeText(this, R.string.a1, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void showBackground(Uri uri) {

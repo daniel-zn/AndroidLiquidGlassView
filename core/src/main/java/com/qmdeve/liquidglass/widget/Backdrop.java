@@ -32,6 +32,7 @@
 package com.qmdeve.liquidglass.widget;
 
 import android.graphics.Canvas;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
@@ -165,8 +166,22 @@ abstract class Backdrop implements ViewTreeObserver.OnDrawListener {
         return changed;
     }
 
-    /** Lets glass spread beyond its view, for the shadow and for motion. */
+    /**
+     * Lets glass spread beyond its view, for the shadow and for motion. Views can only stop clipping
+     * all of their children, so the other ones that are there now get a clip of their own.
+     */
     static void showOverflow(View view) {
-        if (view.getParent() instanceof ViewGroup) ((ViewGroup) view.getParent()).setClipChildren(false);
+        if (!(view.getParent() instanceof ViewGroup)) return;
+        ViewGroup parent = (ViewGroup) view.getParent();
+        if (!parent.getClipChildren()) return;
+        parent.setClipChildren(false);
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (child == view || child.getClipBounds() != null || child instanceof LiquidGlassView
+                    || child instanceof LiquidGlassContainer || child instanceof LensControl) continue;
+            child.setClipBounds(new Rect(0, 0, child.getWidth(), child.getHeight()));
+            child.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                    v.setClipBounds(new Rect(0, 0, right - left, bottom - top)));
+        }
     }
 }

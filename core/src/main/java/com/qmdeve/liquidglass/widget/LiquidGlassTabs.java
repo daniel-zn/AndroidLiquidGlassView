@@ -33,9 +33,11 @@ package com.qmdeve.liquidglass.widget;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.AttributeSet;
@@ -44,6 +46,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
@@ -74,6 +77,7 @@ public class LiquidGlassTabs extends LensControl {
     /** Takes no part in drawing, but lets every tab be found and activated without touch. */
     private LinearLayout buttons;
     private LiquidGlassView bar;
+    private Ink ink;  // the tabs as seen through the lens
     private OnTabSelectedListener listener;
     private int selected;
 
@@ -207,11 +211,33 @@ public class LiquidGlassTabs extends LensControl {
             canvas.drawRoundRect(centre - half, inset, centre + half, height - inset, round, round, paint);
         }
 
-        for (int i = 0; i < tabs.size(); i++) {
-            // Black turns white on its own over dark glass.
-            int color = glass && (throughLens || i == selected) ? accent : glass || !night ? 0xFF000000 : 0xFFFFFFFF;
-            drawTab(canvas, tabs.get(i), inset + (i + 0.5f) * tabWidth(), height / 2, color, throughLens ? 1.12f : 1);
+        if (throughLens && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && bar.hasEffects(canvas)) {
+            if (ink == null) ink = new Ink();
+            drawTabs(ink.beginRecording(getWidth(), getHeight()), true, rest);
+            ink.endRecording();
+            bar.drawInk(canvas, ink);
+        } else {
+            drawTabs(canvas, throughLens, rest);
         }
+    }
+
+    private void drawTabs(Canvas canvas, boolean throughLens, float rest) {
+        boolean glass = bar.isBound();
+        for (int i = 0; i < tabs.size(); i++) {
+            // Black turns white on its own over dark glass. The accent goes wherever the lens goes.
+            int color = glass || !night() ? 0xFF000000 : 0xFFFFFFFF;
+            if (glass) color = blend(color, accent, throughLens ? 1 : i == selected ? rest : 0);
+            drawTab(canvas, tabs.get(i), inset() + (i + 0.5f) * tabWidth(), getHeight() / 2f, color, throughLens ? 1.12f : 1);
+        }
+    }
+
+    private static int blend(@ColorInt int from, @ColorInt int to, float share) {
+        return Color.argb(mix(Color.alpha(from), Color.alpha(to), share), mix(Color.red(from), Color.red(to), share),
+                mix(Color.green(from), Color.green(to), share), mix(Color.blue(from), Color.blue(to), share));
+    }
+
+    private static int mix(int from, int to, float share) {
+        return Math.round(from + (to - from) * share);
     }
 
     private void drawTab(Canvas canvas, Tab tab, float x, float y, int color, float scale) {

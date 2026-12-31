@@ -8,6 +8,16 @@
     android:orientation="vertical">
 
     <Button
+        android:id="@+id/showcase"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/showcase"
+        android:textColor="@android:color/white"
+        app:cornerRadius="99dp"
+        android:textStyle="bold"
+        app:backgroundTint="#0248FB" />
+
+    <Button
         android:id="@+id/liquidglassview"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
