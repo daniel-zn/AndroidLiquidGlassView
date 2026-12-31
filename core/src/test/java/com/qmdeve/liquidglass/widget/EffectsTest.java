@@ -42,6 +42,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.animation.ValueAnimator;
 import android.graphics.Color;
+import android.graphics.RenderNode;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.MotionEvent;
@@ -205,6 +206,7 @@ public class EffectsTest {
                 int[] before = window.frame();
                 int size = 20 + random.nextInt(50);
                 LiquidGlassView glass = glass(window, 80 - size / 2, 100 - size / 2, size, size);
+                window.frame();
                 boolean shadow = random.nextBoolean();
                 glass.setShadowEnabled(shadow);
                 int[] after = window.frame();
@@ -219,6 +221,8 @@ public class EffectsTest {
                     }
                 }
                 assertEquals(shadow, darker);
+                RenderNode node = ReflectionHelpers.getField(ReflectionHelpers.<Binding>getField(glass, "binding").backdrop, "shadow");
+                assertEquals("no work for nothing", shadow, node.hasDisplayList());
             }
         });
     }
