@@ -4,6 +4,8 @@
 The optics need <strong>Android 13</strong>. Older devices, and software canvases, show a plain translucent shape instead, so that content on it stays legible
 </div>
 
+![Buttons that merge with the menu they open, a tab bar with a lens, scroll edges and controls](../../showcase.jpg)
+
 This describes the current source. Release 1.1.0 only has `LiquidGlassView`, without styles, shadow and transitions.
 
 | Component | What it is for |

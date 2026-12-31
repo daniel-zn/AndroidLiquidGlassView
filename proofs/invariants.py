@@ -152,6 +152,15 @@ refuted("a glass never moves out of the room it has", [dp > 0, width >= 1, swell
 proved("stretching keeps the area", [s >= 0, s <= 1, width >= 1, dp > 0], stretched * (1 / stretched) == 1)
 soft = hi(1 - hi(dist - normal_y * offset, 0) / radius, 0)
 proved("the shadow ends before the edge of what is drawn", [radius > 0, offset >= 0, -1 <= normal_y, normal_y <= 1, dist > radius + offset], soft == 0)
+# The shadow has a node of its own, where a pixel covers 4 x 4. It is scaled up, which blends over one more of them.
+wide, coarse_margin, coarse_w = Ints("wide coarse_margin coarse_w")
+reach_out = Real("reach_out")
+coarse_node = [wide >= 1, reach_out > 0, coarse_margin - 4 >= reach_out, coarse_w == (wide + 2 * coarse_margin) / 4 + 1]
+proved("the shadow fits its node", coarse_node, And(coarse_margin - reach_out >= 4, 4 * coarse_w - coarse_margin >= wide + reach_out + 4))
+pixel, glass_margin = Reals("pixel glass_margin")
+proved("shadow and glass agree on where they are", [], (4 * pixel + (glass_margin - coarse_margin)) - glass_margin == 4 * pixel - coarse_margin)
+inside_glass = lo(hi(Q(3, 2) + dist / 8, 0), 1)
+proved("the shadow is whole around the glass and absent below its middle", [], And(Implies(dist >= -4, inside_glass == 1), Implies(dist <= -12, inside_glass == 0)))
 line = lo(hi(Q(1, 2) + Q(6, 10) * dp - hi(dist, 0), 0), 1)
 proved("the outline has faded out where drawing stops", [dp > 0, dist > Q(6, 10) * dp + 1], line == 0)
 refuted("the outline has faded out where drawing stops", [dp == 4, dist > Q(101, 100)], line == 0, dict(distance=dist), version="draft")

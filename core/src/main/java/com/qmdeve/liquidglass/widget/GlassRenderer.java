@@ -33,7 +33,9 @@ package com.qmdeve.liquidglass.widget;
 
 import android.app.UiModeManager;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.RenderEffect;
+import android.graphics.RenderNode;
 import android.graphics.RuntimeShader;
 import android.os.Build;
 import android.view.View;
@@ -54,6 +56,7 @@ final class GlassRenderer extends Backdrop {
     private static final int[] SIZES = {4, 1, 1, 1, 1, 2, 2, 3, 2, 3, 4};
 
     private final List<LiquidGlassView> shapes = new ArrayList<>();
+    private final RenderNode shadow = new RenderNode("LiquidGlassShadow");
     private final float density, contrast;
     private float[] uniforms = {}, uploaded = {};
     private int[] areas = {}, sampled = {};
@@ -78,6 +81,7 @@ final class GlassRenderer extends Backdrop {
         }
         if (shapes.isEmpty()) {
             node.discardDisplayList();
+            shadow.discardDisplayList();
             return;
         }
 
@@ -93,14 +97,12 @@ final class GlassRenderer extends Backdrop {
             room = Math.max(room, shape.room() * (shape == host ? 1 : Math.max(Math.abs(shape.getScaleX()), Math.abs(shape.getScaleY()))));
             if (shape.glow > touched.glow) touched = shape;
         }
-        float shadowRadius = look.shadowEnabled ? Math.min(Math.max(size * 0.6f, 12), 40) * density : 0;
-        float shadowOffset = look.shadowEnabled ? 4 * density : 0;
-        int capacity = Shaders.capacity(shapes.size());
-        // Also leaves enough room for the average colours, in case the host is very narrow.
-        int margin = Math.max((int) Math.ceil(shadowRadius + shadowOffset + room * density) + Shaders.SLOT + 1,
-                (Shaders.SLOT * capacity - host.getWidth() + 1) / 2);
         float blur = Float.isNaN(look.blurRadius) ? blurRadius((clear ? 1.2f : 3 + 9 * thickness) * density) : look.blurRadius;
 
+        int capacity = Shaders.capacity(shapes.size());
+        // Beyond twice its standard deviation, the blur hardly reaches. The average colours need space as well.
+        int margin = Math.max((int) Math.ceil(Math.max(room * density, 1.2f * blur)) + Shaders.SLOT + 1,
+                (Shaders.SLOT * capacity - host.getWidth() + 1) / 2);
         if (areas.length != 4 * capacity) {
             areas = new int[4 * capacity];
             uniforms = new float[PER_SHAPE * capacity + 24];
@@ -120,6 +122,10 @@ final class GlassRenderer extends Backdrop {
         // A large area that flips would be a distraction, so it follows the system.
         decided = automatic && size <= 96 ? 0 : 1;
 
+        float shadowOpacity = look.shadowEnabled ? 0.05f + 0.04f * thickness : 0;
+        float shadowRadius = Math.min(Math.max(size * 0.6f, 12), 40) * density, shadowOffset = 4 * density;
+        // A multiple of its pixels, so that they never shift against the glass.
+        int coarse = Shaders.COARSE, shadowMargin = ((int) Math.ceil((shadowRadius + shadowOffset + room * density) / coarse) + 1) * coarse;
         float veil = clear ? 0 : 0.56f;
         double angle = Math.toRadians(look.lightAngle());
         int at = PER_SHAPE * capacity;
@@ -127,7 +133,7 @@ final class GlassRenderer extends Backdrop {
         at = put(at, neck, look.dispersion, veil + (0.92f - veil) * contrast, clear ? 0 : 0.06f * thickness);
         at = put(at, appearance, decided, (float) Math.sin(angle), (float) -Math.cos(angle));
         at = put(at, clear ? 0.8f : 0.7f, clear ? 0.12f : 0.35f, density, 0.6f * density);
-        at = put(at, 0.34f + 0.6f * contrast, look.shadowEnabled ? 0.05f + 0.04f * thickness : 0, Math.max(shadowRadius, 0.01f), shadowOffset);
+        at = put(at, 0.34f + 0.6f * contrast - shadowOpacity, shadowOpacity, shadowRadius, shadowOffset);
         put(at, margin + touched.glowX, margin + touched.glowY, Math.max(touched.glowRadius, 1), touched.glow);
         if (touched != host) {
             uniforms[at] += touched.getLeft() + touched.getTranslationX();
@@ -137,8 +143,10 @@ final class GlassRenderer extends Backdrop {
         if (!Arrays.equals(uniforms, uploaded)) {
             uploaded = uniforms.clone();
             changed = true;
-            node.setRenderEffect(createEffect(capacity));
+            createEffects(capacity, margin - shadowMargin);
         }
+        if (!look.shadowEnabled) shadow.discardDisplayList();
+        else if (changed || !shadow.hasDisplayList()) recordShadow(shadowMargin);
         if (changed) {
             GlassSource.contentChanged(host);
             if (look.changed != null) look.changed.run();
@@ -241,18 +249,46 @@ final class GlassRenderer extends Backdrop {
         return Math.max((sigma - 0.5f) * 1.7320508f, 0);
     }
 
-    private RenderEffect createEffect(int capacity) {
+    private void recordShadow(int margin) {
+        int coarse = Shaders.COARSE, width = Math.max((host.getWidth() + 2 * margin) / coarse + 1, averages.getWidth());
+        shadow.setPosition(-margin, -margin, width - margin, (host.getHeight() + 2 * margin) / coarse + 1 - margin);
+        shadow.setPivotX(0);
+        shadow.setPivotY(0);
+        shadow.setScaleX(coarse);
+        shadow.setScaleY(coarse);
+        shadow.beginRecording().drawRenderNode(averages);
+        shadow.endRecording();
+    }
+
+    private void createEffects(int capacity, float origin) {
         synchronized (Shaders.class) {
-            RuntimeShader shader = Shaders.glass(capacity);
+            RuntimeShader glass = Shaders.glass(capacity), shadow = Shaders.shadow(capacity);
             int at = 0;
-            for (String name : new String[]{"shape", "edge", "tint"}) {
-                shader.setFloatUniform(name, Arrays.copyOfRange(uniforms, at, at += 4 * capacity));
+            for (String name : new String[]{"shape", "edge", "tint", "corner"}) {
+                float[] values = Arrays.copyOfRange(uniforms, at, at += (name.equals("corner") ? 3 : 4) * capacity);
+                glass.setFloatUniform(name, values);
+                shadow.setFloatUniform(name, values);
             }
-            shader.setFloatUniform("corner", Arrays.copyOfRange(uniforms, at, at += 3 * capacity));
             for (int i = 0; i < NAMES.length; i++) {
-                shader.setFloatUniform(NAMES[i], Arrays.copyOfRange(uniforms, at, at += SIZES[i]));
+                float[] values = Arrays.copyOfRange(uniforms, at, at += SIZES[i]);
+                glass.setFloatUniform(NAMES[i], values);
+                if (NAMES[i].equals("neck") || NAMES[i].equals("shadow")) shadow.setFloatUniform(NAMES[i], values);
             }
-            return RenderEffect.createRuntimeShaderEffect(shader, "content");
+            shadow.setFloatUniform("origin", origin, origin);
+            node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(glass, "content"));
+            this.shadow.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shadow, "content"));
         }
+    }
+
+    @Override
+    void draw(Canvas canvas) {
+        if (shadow.hasDisplayList()) canvas.drawRenderNode(shadow);
+        super.draw(canvas);
+    }
+
+    @Override
+    void release() {
+        shadow.discardDisplayList();
+        super.release();
     }
 }

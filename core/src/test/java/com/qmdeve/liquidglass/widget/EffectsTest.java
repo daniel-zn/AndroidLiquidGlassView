@@ -212,7 +212,7 @@ public class EffectsTest {
                 for (int i = 0; i < W * H; i++) {
                     double dx = Math.max(Math.abs(i % W + 0.5 - 80) - size / 2.0, 0), dy = Math.max(Math.abs(i / W + 0.5 - 100) - size / 2.0, 0);
                     double away = Math.hypot(dx, dy);
-                    if (away > (shadow ? Math.max(size * 0.6, 12) + 5 : 2.5)) assertEquals("at " + i % W + "," + i / W, before[i], after[i]);
+                    if (away > (shadow ? Math.max(size * 0.6, 12) + 4 + Shaders.COARSE : 2.5)) assertEquals("at " + i % W + "," + i / W, before[i], after[i]);
                     else if (away > 2.5) {
                         assertTrue(brightness(after[i]) <= brightness(before[i]));
                         darker |= after[i] != before[i];
@@ -401,6 +401,39 @@ public class EffectsTest {
                 for (int i = 0; i < count; i++) {
                     double seen = brightness(pixels[(10 + i * 11 + size / 2) * W + 60 + size / 2]);
                     assertTrue("glass " + i + " of " + count + " is light: " + seen, seen < 0.5);
+                }
+            }
+        });
+    }
+
+    /** The content of every glass goes with what is behind that one, not with the others. */
+    @Test
+    public void contentAdaptsToItsOwnGlass() {
+        forAll(0, 12, random -> {
+            try (TestWindow window = new TestWindow()) {
+                plain(window, 0xFFE8E8E8);
+                View dark = new View(window.activity);
+                dark.setBackgroundColor(0xFF101010);
+                boolean top = random.nextBoolean();
+                window.source.addView(dark, at(0, top ? 0 : 100, W, 100));
+                LiquidGlassContainer container = new LiquidGlassContainer(window.activity);
+                container.bind(window.source);
+                window.add(container, 0, 0, W, H);
+                int count = 2 + random.nextInt(5);
+                for (int i = 0; i < count; i++) {
+                    LiquidGlassView glass = new LiquidGlassView(window.activity);
+                    glass.setAdaptiveContentEnabled(true);
+                    glass.setShadowEnabled(false);
+                    View ink = new View(window.activity);
+                    ink.setBackgroundColor(Color.BLACK);
+                    glass.addView(ink, new FrameLayout.LayoutParams(10, 10, 17));
+                    container.addView(glass, at(5 + 51 * (i / 2), i % 2 == 0 ? 25 : 125, 40, 40));
+                }
+                int[] pixels = window.frame();
+                for (int i = 0; i < count; i++) {
+                    double seen = brightness(pixels[(i % 2 == 0 ? 45 : 145) * W + 25 + 51 * (i / 2)]);
+                    boolean white = i % 2 == 0 == top;
+                    assertTrue("content " + i + " is " + seen, white ? seen > 0.9 : seen < 0.1);
                 }
             }
         });

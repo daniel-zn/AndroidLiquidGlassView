@@ -690,8 +690,8 @@ public class LiquidGlassViewTest {
     public void switchingTheTouchEffectOffReleasesTheGlass() {
         try (TestWindow window = new TestWindow()) {
             LiquidGlassView glass = glass(window, 20, 40, 120, 100);
-            glass.setTouchEffectEnabled(true);
             int[] before = window.frame();
+            glass.setTouchEffectEnabled(true);
             long down = SystemClock.uptimeMillis();
             touch(glass, down, down, MotionEvent.ACTION_DOWN, 50, 50);
             TestWindow.idleFor(1000);
