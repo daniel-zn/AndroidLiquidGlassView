@@ -89,6 +89,9 @@ public class LiquidGlassView extends FrameLayout {
     float flexX = 1f, flexY = 1f, shiftX, shiftY;
     float glowX, glowY, glowRadius, glow;
     float presence = 1f, gloss = 1f;
+    /** How much the content is out of focus. */
+    float haze;
+    private boolean parting;
     /** Set by the renderer while the glass separates from another one. */
     float budX, budY, budScale = 1f;
 
@@ -407,12 +410,21 @@ public class LiquidGlassView extends FrameLayout {
         boolean shown = getVisibility() == VISIBLE;
         float from = shown ? presence : 0f;
         super.setVisibility(VISIBLE);
+        parting = true;
         motion().setPresence(from, 1f);
     }
 
     /** The reverse of {@link #materialize()}. Ends up as {@link #INVISIBLE}. */
     public void dematerialize() {
-        if (getVisibility() == VISIBLE) motion().setPresence(presence, 0f);
+        if (getVisibility() != VISIBLE) return;
+        parting = true;
+        motion().setPresence(presence, 0f);
+    }
+
+    /** Called when this glass begins to separate from the other one or to join it, while the window draws. */
+    void partFrom(LiquidGlassView other) {
+        if (parting) other.post(() -> other.motion().share());
+        parting = false;
     }
 
     void onDissolved() {
@@ -442,7 +454,8 @@ public class LiquidGlassView extends FrameLayout {
 
     /** How much space the glass needs around it to move, in dp. */
     float room() {
-        return Math.max(lensRoom, touchEffectEnabled || elasticEnabled ? GlassMotion.ROOM : 0f);
+        return Math.max(lensRoom, touchEffectEnabled || elasticEnabled ? GlassMotion.ROOM : 0f)
+                + (motion != null && motion.isFlowing() ? GlassMotion.FLOW : 0f);
     }
 
     float lightAngle() {
@@ -517,7 +530,7 @@ public class LiquidGlassView extends FrameLayout {
         if (!effects && isBound()) drawFallback(canvas);
         if (getChildCount() > 0) {
             canvas.clipPath(outline);
-            if (effects && (adaptiveContentEnabled || presence < 1)) drawContent(canvas);
+            if (effects && (adaptiveContentEnabled || presence < 1 || haze > 0)) drawContent(canvas);
             else super.dispatchDraw(canvas);
         }
         canvas.restoreToCount(save);
@@ -548,7 +561,7 @@ public class LiquidGlassView extends FrameLayout {
     /** Draws something with the size of this view the way the glass would show it as its content. */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     void drawInk(Canvas canvas, Ink ink) {
-        ink.update((GlassRenderer) drawnBy().backdrop, slot, presence, density, adaptiveContentEnabled);
+        ink.update((GlassRenderer) drawnBy().backdrop, slot, this, adaptiveContentEnabled);
         ink.draw(canvas);
     }
 
@@ -556,7 +569,7 @@ public class LiquidGlassView extends FrameLayout {
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     void updateInk(GlassRenderer glass, int slot) {
         this.slot = slot;
-        if (ink != null) ink.update(glass, slot, presence, density, adaptiveContentEnabled);
+        if (ink != null) ink.update(glass, slot, this, adaptiveContentEnabled);
     }
 
     private GlassMotion motion() {

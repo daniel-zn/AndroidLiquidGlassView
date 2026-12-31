@@ -61,7 +61,7 @@ abstract class Backdrop implements ViewTreeObserver.OnDrawListener {
     private final GlassSource source;
     private final RenderNode blurred = new RenderNode("LiquidGlassBackdrop");
     private final int[] location = new int[2];
-    private int x, y, version, width, height, margin;
+    private int x, y, version, width, height, margin, coarse = 1;
     private float blur;
 
     Backdrop(ViewGroup host, ViewGroup target) {
@@ -119,7 +119,14 @@ abstract class Backdrop implements ViewTreeObserver.OnDrawListener {
         this.margin = margin;
         if (blurRadius != blur) {
             blur = blurRadius;
-            blurred.setRenderEffect(blur > 0.01f ? RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP) : null);
+            // As coarse as the blur makes it anyway. Up to 4 pixels the system blurs without any detours.
+            // Its radius is not quite proportional to the deviation.
+            float deviation = blur > 0.01f ? blur * 0.57735f + 0.5f : 0;
+            int coarse = deviation <= 4 ? 1 : deviation <= 8 ? 2 : 4;
+            resized |= coarse != this.coarse;
+            this.coarse = coarse;
+            float radius = (deviation / coarse - 0.5f) / 0.57735f;
+            blurred.setRenderEffect(deviation > 0 ? RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP) : null);
         }
 
         int current = source.record();
@@ -129,17 +136,26 @@ abstract class Backdrop implements ViewTreeObserver.OnDrawListener {
             version = current;
             x = location[0];
             y = location[1];
-            // Only what is on the source, so that the blur continues the colours at its edges.
-            int left = Math.min(Math.max(margin - x, 0), width - 1), top = Math.min(Math.max(margin - y, 0), height - 1);
-            blurred.setPosition(left, top, Math.max(Math.min(margin - x + source.target.getWidth(), width), left + 1),
-                    Math.max(Math.min(margin - y + source.target.getHeight(), height), top + 1));
+            // Only what is on the source, so that the blur continues the colours at its edges. The
+            // pixels stay where they are on the source when the glass moves, or they would flicker.
+            int targetWidth = source.target.getWidth(), targetHeight = source.target.getHeight();
+            int columns = Math.min(coarse, targetWidth), rows = Math.min(coarse, targetHeight);
+            int left = first(x - margin, targetWidth, columns), top = first(y - margin, targetHeight, rows);
+            blurred.setPosition(0, 0, count(x - margin + width, targetWidth, columns, left), count(y - margin + height, targetHeight, rows, top));
+            blurred.setPivotX(0);
+            blurred.setPivotY(0);
+            blurred.setScaleX(columns);
+            blurred.setScaleY(rows);
+            blurred.setTranslationX(margin - x + left * columns);
+            blurred.setTranslationY(margin - y + top * rows);
             // Row 8 is the first one below the slots.
             bounds.left = Math.min(Math.max(margin - x, Shaders.SLOT) + 0.5f, width - 0.5f);
             bounds.top = Math.min(Math.max(margin - y, Shaders.SLOT) + 0.5f, height - 0.5f);
-            bounds.right = Math.max(Math.min(margin - x + source.target.getWidth(), width) - 0.5f, bounds.left);
-            bounds.bottom = Math.max(Math.min(margin - y + source.target.getHeight(), height) - 0.5f, bounds.top);
+            bounds.right = Math.max(Math.min(margin - x + targetWidth / columns * columns, width) - 0.5f, bounds.left);
+            bounds.bottom = Math.max(Math.min(margin - y + targetHeight / rows * rows, height) - 0.5f, bounds.top);
             Canvas canvas = blurred.beginRecording();
-            canvas.translate(margin - x - left, margin - y - top);
+            canvas.translate(-left, -top);
+            canvas.scale(1f / columns, 1f / rows);
             canvas.drawRenderNode(source.node);
             blurred.endRecording();
         }
@@ -170,6 +186,16 @@ abstract class Backdrop implements ViewTreeObserver.OnDrawListener {
             node.endRecording();
         }
         return changed;
+    }
+
+    /** The first pixel to draw of a source with the given size, if each covers that many of its pixels. */
+    static int first(int start, int size, int coarse) {
+        return Math.min(Math.max(Math.floorDiv(start, coarse), 0), Math.max(size / coarse - 1, 0));
+    }
+
+    /** How many to draw from there. None of them is only partly on the source. */
+    static int count(int end, int size, int coarse, int first) {
+        return Math.max(Math.min(-Math.floorDiv(-end, coarse), size / coarse) - first, 1);
     }
 
     /**

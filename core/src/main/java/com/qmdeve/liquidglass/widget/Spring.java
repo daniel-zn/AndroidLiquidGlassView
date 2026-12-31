@@ -33,7 +33,7 @@ package com.qmdeve.liquidglass.widget;
 
 /** A damped spring that is solved exactly, so its motion does not depend on the frame rate. */
 final class Spring {
-    private final float decay, swing;  // 1/s, rad/s
+    private float decay, swing;  // 1/s, rad/s
     float value, velocity, target;
     /** When the target goes back to 0 by itself, or 0 for never. */
     long until;
@@ -44,6 +44,11 @@ final class Spring {
      */
     Spring(float value, float response, float damping) {
         this.value = target = value;
+        tune(response, damping);
+    }
+
+    /** Changes how it moves from here on. It keeps its speed. */
+    void tune(float response, float damping) {
         float frequency = (float) (2 * Math.PI / response);
         decay = damping * frequency;
         swing = frequency * (float) Math.sqrt(1 - damping * damping);

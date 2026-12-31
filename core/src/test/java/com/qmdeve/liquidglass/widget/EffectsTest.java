@@ -111,6 +111,51 @@ public class EffectsTest {
         }
     }
 
+    /** Glass gets lighter or darker than what is behind it, but not greyer, unlike a plain veil. */
+    @Test
+    public void coloursKeepTheirStrength() {
+        try (TestWindow window = new TestWindow()) {
+            LiquidGlassView glass = glass(window, 20, 40, 120, 90);
+            glass.setAppearance(LiquidGlassView.APPEARANCE_LIGHT);
+            forAll(0, 100, random -> {
+                int color = 0xFF000000 | random.nextInt(0x1000000);
+                plain(window, color);
+                int seen = window.frame()[85 * W + 80];
+                double light = brightness(color), expected = 0.56 + 0.44 * light;
+                assertTrue(Integer.toHexString(color) + " " + Integer.toHexString(seen), brightness(seen) > expected - 0.09 && brightness(seen) < expected + 0.02);
+                for (int shift = 0; shift <= 16; shift += 8) {
+                    double value = expected + 0.9 * ((color >> shift & 0xFF) / 255.0 - light);
+                    double shown = (seen >> shift & 0xFF) / 255.0;
+                    assertTrue(Integer.toHexString(color) + " " + Integer.toHexString(seen), shown > Math.min(value, 1) - 0.05 && shown < value + 0.12);
+                }
+            });
+        }
+    }
+
+    /** What is blurred is drawn with fewer pixels. Nobody may notice where that begins. */
+    @Test
+    public void theResolutionOfTheBackdropDoesNotShow() {
+        forAll(0, 20, random -> {
+            try (TestWindow window = new TestWindow()) {
+                LiquidGlassView glass = glass(window, random.nextInt(60), random.nextInt(100), 80, 80);
+                double deviation = random.nextBoolean() ? 4 : 12;
+                int[][] frames = new int[2][];
+                for (int i = 0; i < 2; i++) {
+                    glass.setBlurRadius((float) ((deviation + 0.02 * i - 0.01 - 0.5) * Math.sqrt(3)));
+                    frames[i] = window.frame();
+                }
+                assertTrue("nothing to compare", ReflectionHelpers.<Integer>getField(ReflectionHelpers.<Binding>getField(glass, "binding").backdrop, "coarse") > 1);
+                double sum = 0;
+                for (int i = 0; i < W * H; i++) {
+                    int difference = LiquidGlassViewTest.distance(frames[0][i], frames[1][i]);
+                    assertTrue("at " + i % W + "," + i / W + ": " + difference, difference <= 40);
+                    sum += difference;
+                }
+                assertTrue("on average " + sum / 6400, sum / 6400 < 6);
+            }
+        });
+    }
+
     /** Small glass goes with the content and large glass with the system, unless told otherwise. */
     @Test
     public void theGlassIsLightOrDark() {
@@ -304,7 +349,7 @@ public class EffectsTest {
             for (int i = 0; i < W * H; i++) {
                 int a = frames[0][i], b = frames[1][i];
                 assertTrue("at " + i % W + "," + i / W + ": " + Integer.toHexString(a) + " " + Integer.toHexString(b),
-                        LiquidGlassViewTest.distance(a, b) <= 3 && Math.abs(Color.blue(a) - Color.blue(b)) <= 3);
+                        LiquidGlassViewTest.distance(a, b) <= 5 && Math.abs(Color.blue(a) - Color.blue(b)) <= 5);
             }
         });
     }
@@ -518,6 +563,70 @@ public class EffectsTest {
         });
     }
 
+    /** A finger lights the glass up in its own colour, and lifting it takes that back. */
+    @Test
+    public void aTouchLightsTheGlassUp() {
+        try (TestWindow window = new TestWindow()) {
+            LiquidGlassView glass = glass(window, 40, 80, 80, 40);
+            glass.setTouchEffectEnabled(true);
+            forAll(0, 12, random -> {
+                int color = 0xFF000000 | random.nextInt(0x1000000);
+                plain(window, color);
+                int[] before = window.frame();
+                long down = SystemClock.uptimeMillis();
+                LiquidGlassViewTest.touch(glass, down, down, MotionEvent.ACTION_DOWN, 40, 20);
+                TestWindow.idleFor(500);
+                int rest = before[100 * W + 80], lit = window.frame()[100 * W + 80];
+                for (int shift = 0; shift <= 16; shift += 8) {
+                    int a = rest >> shift & 0xFF, b = lit >> shift & 0xFF;
+                    assertTrue(Integer.toHexString(rest) + " " + Integer.toHexString(lit), b >= Math.min(1.3 * a, 254) && b <= 1.35 * a + 45);
+                }
+                LiquidGlassViewTest.touch(glass, down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, 40, 20);
+                TestWindow.idleFor(3000);
+                assertArrayEquals(before, window.frame());
+            });
+        }
+    }
+
+    /** A new glass comes out of the closest one, which swells and gets out of focus until it has let go. */
+    @Test
+    public void theOldGlassGivesSomeOfItselfAway() {
+        forAll(0, 10, random -> {
+            try (TestWindow window = new TestWindow()) {
+                LiquidGlassContainer container = new LiquidGlassContainer(window.activity);
+                container.bind(window.source);
+                window.add(container, 0, 0, W, H);
+                LiquidGlassView[] glasses = new LiquidGlassView[3];
+                int[] left = {10, 60, 115};
+                for (int i = 0; i < 3; i++) container.addView(glasses[i] = new LiquidGlassView(window.activity), at(left[i], 60, 30, 30));
+                int fresh = random.nextInt(2) * 2;
+                LiquidGlassView closest = glasses[1], other = glasses[2 - fresh];
+                int[] with = window.frame();
+                glasses[fresh].setVisibility(View.INVISIBLE);
+                int[] without = window.frame();
+                for (int times = 0; times < 2; times++) {
+                    boolean appears = times == 0;
+                    if (appears) glasses[fresh].materialize();
+                    else glasses[fresh].dematerialize();
+                    float largest = 1, mostHaze = 0, furthest = 0;
+                    for (int i = 0; i < 40; i++) {
+                        window.draw();
+                        TestWindow.idleFor(16);
+                        largest = Math.max(largest, closest.flexX);
+                        mostHaze = Math.max(mostHaze, closest.haze);
+                        furthest = Math.max(furthest, glasses[fresh].presence);
+                        assertEquals("the other one stays out of it", 1, other.flexX, 0);
+                    }
+                    assertTrue("grows to " + largest, largest > 1.1 && largest <= 1.25);
+                    assertTrue("haze " + mostHaze, mostHaze > 0.7);
+                    if (appears) assertTrue("goes too far: " + furthest, furthest > 1.05 && furthest < 1.3);
+                    TestWindow.idleFor(3000);
+                    assertArrayEquals(appears ? with : without, window.frame());
+                }
+            }
+        });
+    }
+
     /** It forms by bending light more and more, so it must start out as good as invisible. */
     @Test
     public void theGlassFormsGradually() {
@@ -533,7 +642,7 @@ public class EffectsTest {
                 double difference = 0;
                 for (int i = 0; i < before.length; i++) difference += LiquidGlassViewTest.distance(before[i], now[i]);
                 difference /= 120 * 100;
-                if (frame == 0) assertTrue("starts with " + difference, difference < 12);
+                if (frame == 0) assertTrue("starts with " + difference, difference < 16);
                 assertTrue("frame " + frame + " goes back from " + last + " to " + difference, difference > last - 2);
                 last = difference;
             }

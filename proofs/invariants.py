@@ -117,21 +117,30 @@ smooth = lambda v: (lambda c: c * c * (3 - 2 * c))(lo(hi((v + 1) / 2, 0), 1))
 blend = smooth((sd1 - sd2) / hi(neck, 4))
 proved("a glass keeps its own material unless another one is near", [neck >= 0, sd1 <= 0, sd2 >= hi(neck, 4)], blend == 0)
 
+# ---- How far inside a glass looks at its edge: at the share x of the bevel from its inner end. ----
+bevel, bend, x, steep, longest = Reals("bevel bend x steep longest")
+lens = [bevel > 0, bend > 0, 0 <= x, x <= 1, steep >= 0, steep * steep == 1 - Q(98, 100) * x * x, longest > 0, longest * longest == bevel * bevel / Q(98, 100) + bend * bend]
+proved("the edge shows nothing from closer than the visible depth", lens, bevel * (1 - x) + bend * (1 - steep) >= bevel + bend - longest)
+
 # ---- The layout of the backdrop: colours in the top left corner, then the blurred source. ----
 node_w, size_w, src, src_w, margin, shapes, cap = Ints("node_w size_w src src_w margin shapes cap")
-start_b = lo(hi(margin - src, 8) + 0.5, node_w - 0.5)
-end_b = hi(lo(margin - src + src_w, node_w) - 0.5, start_b)
-layout = [size_w >= 1, src_w >= 0, margin >= 9, node_w == size_w + 2 * margin]
 tap = Real("tap")
-sample = lo(hi(tap, start_b), end_b)
-proved("every sample is inside the backdrop and never hits the average colours", layout, And(sample >= 8.5, sample <= node_w - 0.5))
-first_px = lo(hi(margin - src, 0), node_w - 1)
-end_px = hi(lo(margin - src + src_w, node_w), first_px + 1)
-overlap = [src_w >= 1, margin - src + src_w > 8, margin - src < node_w]
-proved("the blurred copy is a part of the backdrop with nothing but the source on it", layout + [src_w >= 1, margin - src + src_w > 0, margin - src < node_w],
-       And(0 <= first_px, first_px < end_px, end_px <= node_w, first_px >= margin - src, end_px <= margin - src + src_w))
-proved("every sample is on the blurred copy", layout + overlap, And(sample >= first_px + 0.5, sample <= end_px - 0.5))
-proved("what is on the source is sampled there", layout + [src >= 0, src + size_w <= src_w, tap >= margin + 0.5, tap <= margin + size_w - 0.5], sample == tap)
+layout = [size_w >= 1, margin >= 9, node_w == size_w + 2 * margin]
+for coarse in (1, 2, 4):  # a pixel of the blurred copy covers that many of the source
+    grid = layout + [src_w >= coarse]
+    whole = src_w / coarse * coarse
+    start_b = lo(hi(margin - src, 8) + 0.5, node_w - 0.5)
+    end_b = hi(lo(margin - src + whole, node_w) - 0.5, start_b)
+    sample = lo(hi(tap, start_b), end_b)
+    first_px = lo(hi((src - margin) / coarse, 0), hi(src_w / coarse - 1, 0))
+    count_px = hi(lo(-(-(src - margin + node_w) / coarse), src_w / coarse) - first_px, 1)
+    proved(f"every sample is inside the backdrop and never hits the average colours, 1/{coarse}", grid, And(sample >= 8.5, sample <= node_w - 0.5))
+    proved(f"the blurred copy has nothing but the source on it, 1/{coarse}", grid, And(first_px >= 0, count_px >= 1, (first_px + count_px) * coarse <= src_w))
+    proved(f"every sample is on the blurred copy, 1/{coarse}", grid + [margin - src + whole > 8, margin - src < node_w],
+           And(sample >= margin - src + first_px * coarse + 0.5, sample <= margin - src + (first_px + count_px) * coarse - 0.5))
+    proved(f"the blurred copy is hardly larger than the backdrop, 1/{coarse}", grid, count_px * coarse <= node_w + 2 * (coarse - 1))
+    proved(f"what is on the source is sampled there, 1/{coarse}", grid + [src >= 0, src + size_w <= src_w, tap >= margin + 0.5, tap <= margin + size_w - 0.5], mag(sample - tap) < coarse)
+refuted("the blurred copy has nothing but the source on it", [src_w >= 4, src == 0, margin == 9, size_w == src_w], -(-src_w / 4) * 4 <= src_w, dict(width=src_w), version="draft")
 size, off, tap2 = Reals("size off tap2")
 refuted("every sample is inside the glass", [size == 144, off == -210, tap2 == Q(1, 2) - off, Q(1, 2) <= size],
         And(tap2 >= 0, tap2 <= size), dict(height=size, offset=off, sampledRow=tap2))
@@ -143,12 +152,20 @@ refuted("the average colour of every glass has a place", [capacities, size_w >= 
 
 # ---- What a glass draws beyond its own size. All lengths in px, dp is the density. ----
 dp, width, swell, s, lean, radius, offset, normal_y, dist = Reals("dp width swell s lean radius offset normal_y dist")
-motion = [dp > 0, width >= 1, 0 <= swell, swell <= Q(11, 10), 0 <= s, s <= 1, mag(lean) <= 4 * dp]
-swollen = 1 + lo(8 * dp * swell / width, Q(15, 100) * swell)
+gain, beyond, limit, root, budding, moved = Reals("gain beyond limit root budding moved")
+motion = [dp > 0, width >= 1, -1 <= swell, swell <= Q(11, 10), 0 <= s, s <= 1, mag(lean) <= 4 * dp]
+swollen = 1 + swell * lo(13 * dp / width, Q(17, 100)) + gain * lo(20 * dp / width, Q(1, 4))
 stretched = 1 + s * lo(Q(1, 2), 24 * dp / width)
-proved("a glass never moves out of the room it has", motion, (width * swollen * stretched - width) / 2 + mag(lean) <= 23 * dp)
-refuted("a glass never moves out of the room it has", [dp > 0, width >= 1, swell == Q(11, 10), s == 1, lean == 4 * dp],
-        (width * swollen * stretched - width) / 2 + mag(lean) <= 20 * dp, dict(density=dp, width=width), version="draft")
+out = (width * swollen * stretched - width) / 2
+proved("a glass never moves out of the room it has", motion + [gain == 0], out + mag(lean) <= 26 * dp)
+refuted("a glass never moves out of the room it has", [dp > 0, width >= 1, gain == 0, swell == Q(11, 10), s == 1, lean == 4 * dp],
+        out + mag(lean) <= 23 * dp, dict(density=dp, width=width), version="draft")
+proved("what goes too far stays below its limit", [beyond >= 0, limit > 0, root > 0, root * root == beyond * beyond + limit * limit],
+       And(beyond * limit / root >= 0, beyond * limit / root <= limit, beyond * limit / root <= beyond))
+parted = [0 <= budding, budding <= 8 * dp, 0 <= moved, moved <= 6 * dp]
+proved("glasses that part or join stay in their room", motion + parted + [-1 <= gain, gain <= 1], out + mag(lean) + budding + moved <= (26 + 30) * dp)
+proved("the same without touch", [dp > 0, width >= 1, swell == 0, s == 0, -1 <= gain, gain <= 1] + parted, out + budding + moved <= 30 * dp)
+proved("a glass always has a size", motion + [-1 <= gain, gain <= 1], And(swollen > 0, stretched > 0))
 proved("stretching keeps the area", [s >= 0, s <= 1, width >= 1, dp > 0], stretched * (1 / stretched) == 1)
 soft = hi(1 - hi(dist - normal_y * offset, 0) / radius, 0)
 proved("the shadow ends before the edge of what is drawn", [radius > 0, offset >= 0, -1 <= normal_y, normal_y <= 1, dist > radius + offset], soft == 0)
@@ -182,6 +199,12 @@ raw, cover, dark = Reals("raw cover dark")
 proved("whatever else happens, the result is a valid colour", [0 <= alpha, alpha <= 1], valid(clamp(raw, alpha), alpha))
 proved("the edge of the glass mixes with the shadow to a valid colour", colour + [0 <= cover, cover <= 1, 0 <= dark, dark <= 1],
        valid(rgb * cover + tint * Q(45, 100) * dark * (1 - cover), alpha * cover + dark * (1 - cover)))
+cr, cg, cb = Reals("cr cg cb")
+bright = lambda x, y, z: Q(2126, 10000) * x + Q(7152, 10000) * y + Q(722, 10000) * z
+dr, dg, db = (clamp(v, alpha) for v in (cr, cg, cb))
+more = hi(bright(cr - dr, cg - dg, cb - db), 0)
+proved("colours that can be shown stay as they are", [0 <= alpha, alpha <= 1] + [And(0 <= v, v <= alpha) for v in (cr, cg, cb)], And(dr + more == cr, dg + more == cg, db + more == cb))
+proved("a colour beyond that keeps its brightness while there is room", [0 <= alpha, alpha <= 1], bright(dr + more, dg + more, db + more) == hi(bright(cr, cg, cb), bright(dr, dg, db)))
 proved("more contrast never makes the glass less covering", [Or(veil == 0, veil == Q(56, 100)), 0 <= contrast, contrast <= 1],
        And(veil <= veil + (Q(92, 100) - veil) * contrast, veil + (Q(92, 100) - veil) * contrast <= 1))
 luma, preferred, only = Reals("luma preferred only")

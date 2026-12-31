@@ -517,7 +517,7 @@ public class LiquidGlassViewTest {
         return (norm - reach) * norm / Math.hypot(ax, ay);
     }
 
-    private static void touch(View view, long down, long at, int action, float x, float y) {
+    static void touch(View view, long down, long at, int action, float x, float y) {
         MotionEvent event = MotionEvent.obtain(down, at, action, x, y, 0);
         view.dispatchTouchEvent(event);
         event.recycle();
@@ -695,8 +695,8 @@ public class LiquidGlassViewTest {
             long down = SystemClock.uptimeMillis();
             touch(glass, down, down, MotionEvent.ACTION_DOWN, 50, 50);
             TestWindow.idleFor(1000);
-            assertEquals(128 / 120f, glass.flexX, 0.001f);
-            assertEquals(108 / 100f, glass.flexY, 0.001f);
+            assertEquals(133 / 120f, glass.flexX, 0.001f);
+            assertEquals(113 / 100f, glass.flexY, 0.001f);
             glass.setTouchEffectEnabled(false);
             TestWindow.idleFor(3000);
             assertArrayEquals(before, window.frame());

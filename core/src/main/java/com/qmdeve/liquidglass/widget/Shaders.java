@@ -47,10 +47,20 @@ final class Shaders {
     private static final String COLOR = """
             const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
 
-            // Moves a colour away from grey.
+            // Moves a colour away from grey, even beyond what can be shown.
+            float3 intense(float3 c, float amount) {
+                float l = dot(c, LUMA);
+                return l + (c - l) * amount;
+            }
+
             float3 vivid(float4 c, float amount) {
-                float l = dot(c.rgb, LUMA);
-                return clamp(l + (c.rgb - l) * amount, 0.0, c.a);
+                return clamp(intense(c.rgb, amount), 0.0, c.a);
+            }
+
+            // What can be shown of a colour. The other channels make up for the brightness that one lacks.
+            float3 shown(float3 c, float limit) {
+                float3 d = clamp(c, 0.0, limit);
+                return clamp(d + max(dot(c - d, LUMA), 0.0), 0.0, limit);
             }
 
             // 1 where the glass is light and 0 where it is dark. Unknown backdrops count as the preference.
@@ -129,7 +139,7 @@ final class Shaders {
             uniform float spill;        // how much surrounding colour reaches the surface
             uniform float2 appearance;  // 0 dark .. 1 light, and whether to use that instead of the backdrop
             uniform float2 light;       // unit vector towards the light
-            uniform float3 rim;         // strength of the highlight, its share from everywhere, px per dp
+            uniform float4 rim;         // highlight on dark and on light glass, its share from everywhere, px per dp
             uniform float2 hairline;    // width, opacity
             uniform float4 touch;       // position, radius, strength
 
@@ -161,11 +171,12 @@ final class Shaders {
                 float gloss = 0.0;
                 float facing = 0.0;
                 float lit = 0.0;
-                bool atEdge = depth < max(2.5 * rimAt.x, 12.0 * rim.z);  // beyond that nothing of it is left
+                float inner = rimAt.x * (2.5 - 1.8 * veil);
+                bool atEdge = depth < max(inner, 12.0 * rim.w);  // beyond that nothing of it is left
                 if (atEdge) {
-                    gloss = rim.x * there * rimAt.w * (1.0 - 0.5 * veil * (1.0 - day));
+                    gloss = there * rimAt.w;
                     facing = dot(n, light);
-                    lit = rim.y + (1.0 - rim.y) * facing * facing * (facing > 0.0 ? 1.0 : 0.75);
+                    lit = rim.z + (1.0 - rim.z) * facing * facing * (facing > 0.0 ? 1.0 : 0.75);
                 }
 
                 float4 c = float4(0.0);
@@ -180,9 +191,12 @@ final class Shaders {
                     float tone = dot(c.rgb, LUMA) - 0.5 * c.a;
 
                     // The material: a veil that is light or dark, and some light from the surroundings.
+                    // Colours keep their strength below it, so they must not be limited before. On dark glass,
+                    // strong ones would be too bright for light text.
                     float v = min(veil * mix(1.18, 1.0, day), 1.0) * there;
-                    c.rgb = vivid(c, 1.0 + 1.4 * v);
+                    c.rgb = intense(c.rgb, 1.0 + mix(1.4, 2.1, day) * v);
                     c = mix(c, float4(mix(float3(0.105, 0.105, 0.115), float3(1.0), day), 1.0), v);
+                    c.rgb = shown(c.rgb, c.a);
                     c.rgb = mix(c.rgb, vivid(around, 1.6) * c.a, spill * there);
 
                     // Coloured glass is a little darker over dark content and lighter over light content.
@@ -190,21 +204,24 @@ final class Shaders {
                     c = mix(c, float4(stained, 1.0), paint.a * there);
 
                     // Light gathers at the inner edge that faces away from it.
-                    float y = max(1.0 - depth / (2.5 * rimAt.x), 0.0);
-                    c.rgb -= facing * y * y * 0.09 * gloss * (1.0 - veil) * c.a;
+                    float y = max(1.0 - depth / inner, 0.0);
+                    c.rgb -= facing * y * y * 0.07 * gloss * (1.0 - veil) * c.a;
+                    c.rgb = clamp(c.rgb, 0.0, c.a);
 
                     if (touch.w > 0.0) {
-                        // A touch lights the glass up from within.
+                        // A touch lights the glass up from within: every colour shines brighter.
                         float2 away = p - touch.xy;
                         float glow = touch.w * there * exp(-dot(away, away) / (touch.z * touch.z));
                         c.a = max(c.a, 0.2 * glow);
-                        c.rgb += (0.12 * c.rgb + 0.28 * (c.a - c.rgb)) * glow;
+                        c.rgb += (0.35 * c.rgb + mix(0.16, 0.06, day) * c.a) * glow;
                     }
                     if (atEdge) {
-                        float shine = min(lit * gloss * (0.95 * exp(-depth * depth / (0.6 * rim.z * rim.z))
-                                + 0.28 * veil * exp(-depth / (2.2 * rim.z))), 1.0);
+                        float shine = min(lit * gloss * mix(rim.x, rim.y, day) * (0.95 * exp(-depth * depth / (0.6 * rim.w * rim.w))
+                                + 0.28 * veil * exp(-depth / (2.2 * rim.w))), 1.0);
                         float3 hue = (c.rgb + 0.15) / (max(c.r, max(c.g, c.b)) + 0.15);
                         c = mix(c, float4(mix(float3(1.0), hue, 0.4), 1.0), shine);
+                        // On light glass it is more of a glow.
+                        c.rgb += 0.09 * day * veil * lit * gloss * exp(-depth * depth / (5.0 * rim.w * rim.w)) * c.a;
                     }
                     c.rgb = clamp(c.rgb, 0.0, c.a);
                 }
@@ -219,7 +236,7 @@ final class Shaders {
 
     /**
      * The shadow below the glass, which is too soft to need the full resolution. It carries some
-     * colour of the light that comes through, and is weakest on plain white, where it stands out most.
+     * colour of the light that comes through, and is stronger on plain white, which has to end somewhere.
      */
     private static final String SHADOW = SHAPES + """
             uniform float2 origin;      // of this, seen from the glass
@@ -229,7 +246,7 @@ final class Shaders {
                 float l = dot(around.rgb, LUMA) / max(around.a, 0.01);
                 float soft = max(1.0 - max(sd - n.y * shadow.z, 0.0) / shadow.y, 0.0);
                 float inside = clamp(1.5 + sd / 8.0, 0.0, 1.0);  // clear glass would show it
-                float a = shadow.x * rimAt.z * mix(1.5, 1.0, smoothstep(0.75, 1.0, l)) * soft * soft * inside;
+                float a = shadow.x * rimAt.z * mix(0.75, 1.0, smoothstep(0.75, 1.0, l)) * soft * soft * inside;
                 return half4(float4(vivid(around, 3.0) * 0.45 * a, a));
             }
             """;

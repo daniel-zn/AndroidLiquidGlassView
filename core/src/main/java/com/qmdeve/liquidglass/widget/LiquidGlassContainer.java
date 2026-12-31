@@ -100,6 +100,32 @@ public class LiquidGlassContainer extends FrameLayout {
         super.invalidate();
     }
 
+    /** The glass that the given one separates from, or null. */
+    @Nullable
+    LiquidGlassView closestTo(LiquidGlassView view) {
+        LiquidGlassView closest = null;
+        double shortest = Double.MAX_VALUE;
+        for (int i = 0; i < getChildCount(); i++) {
+            if (!(getChildAt(i) instanceof LiquidGlassView)) continue;
+            LiquidGlassView other = (LiquidGlassView) getChildAt(i);
+            if (other == view || other.getVisibility() != VISIBLE || other.presence < Math.min(view.presence, 1)) continue;
+            double distance = Math.hypot(centreX(other) - centreX(view), centreY(other) - centreY(view));
+            if (distance < shortest) {
+                shortest = distance;
+                closest = other;
+            }
+        }
+        return closest;
+    }
+
+    static float centreX(View view) {
+        return view.getLeft() + view.getTranslationX() + view.getWidth() / 2f;
+    }
+
+    static float centreY(View view) {
+        return view.getTop() + view.getTranslationY() + view.getHeight() / 2f;
+    }
+
     /** Adds all glasses to draw to the list and returns the spacing. */
     float collect(List<LiquidGlassView> glasses) {
         for (int i = 0; i < getChildCount() && glasses.size() < MAX_SHAPES; i++) {

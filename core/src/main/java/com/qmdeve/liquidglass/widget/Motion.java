@@ -65,8 +65,18 @@ final class Motion implements Runnable {
 
     /** Sets a target that lasts only for as long as this is called again and again. */
     void pull(Spring spring, float target) {
+        hold(spring, target, REST_MS);
+    }
+
+    /** Sets a target for a while. After that it goes back to 0. */
+    void hold(Spring spring, float target, long duration) {
         spring.target = target;
-        spring.until = AnimationUtils.currentAnimationTimeMillis() + REST_MS;
+        spring.until = AnimationUtils.currentAnimationTimeMillis() + duration;
+    }
+
+    /** Whether the user asked for less motion. */
+    static boolean isReduced() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled();
     }
 
     @Override
@@ -75,7 +85,7 @@ final class Motion implements Runnable {
         float seconds = Math.min(now - lastFrame, 64) / 1000f;
         lastFrame = now;
         running = false;
-        boolean reduced = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled();
+        boolean reduced = isReduced();
         for (Spring spring : springs) {
             if (spring.until != 0 && now >= spring.until) spring.target = spring.until = 0;
             running |= spring.until != 0;

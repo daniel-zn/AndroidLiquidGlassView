@@ -66,11 +66,11 @@ final class Ink {
      * @param slot where to find the colour behind the content
      * @param adaptive whether it changes its colour, or only takes part in the transition of the glass
      */
-    void update(GlassRenderer glass, int slot, float presence, float density, boolean adaptive) {
+    void update(GlassRenderer glass, int slot, LiquidGlassView view, boolean adaptive) {
         int margin = Shaders.SLOT;
         node.setPosition(-margin, -margin, content.getWidth() + margin, content.getHeight() + margin);
-        node.setAlpha(Math.min(presence, 1));
-        float blur = Math.max(1 - presence, 0) * 8 * density;
+        node.setAlpha(Math.min(view.presence, 1));
+        float blur = view.haze * 8 * view.getResources().getDisplayMetrics().density;
         float decided = adaptive ? glass.decided : 1, appearance = adaptive ? glass.appearance : 1;
         if (blur != this.blur || decided != this.decided || appearance != this.appearance) {
             this.blur = blur;
