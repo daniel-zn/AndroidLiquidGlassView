@@ -42,7 +42,6 @@ import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
 
 import com.qmdeve.liquidglass.R;
 
@@ -57,7 +56,10 @@ import java.util.List;
  * shadow are those of the first glass.
  */
 public class LiquidGlassContainer extends FrameLayout {
-    final Binding binding = new Binding(this, this::createRenderer);
+    /** What the shaders are made for. */
+    static final int MAX_SHAPES = 16;
+
+    final Binding binding = new Binding(this);
     private float spacing = 20 * getResources().getDisplayMetrics().density;
 
     public LiquidGlassContainer(@NonNull Context context) {
@@ -77,11 +79,6 @@ public class LiquidGlassContainer extends FrameLayout {
             TypedArray values = a.values;
             spacing = values.getDimension(R.styleable.LiquidGlassContainer_liquidGlassSpacing, spacing);
         }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private Backdrop createRenderer(ViewGroup source) {
-        return new GlassRenderer(this, source);
     }
 
     /**
@@ -105,7 +102,7 @@ public class LiquidGlassContainer extends FrameLayout {
 
     /** Adds all glasses to draw to the list and returns the spacing. */
     float collect(List<LiquidGlassView> glasses) {
-        for (int i = 0; i < getChildCount() && glasses.size() < Shaders.MAX_SHAPES; i++) {
+        for (int i = 0; i < getChildCount() && glasses.size() < MAX_SHAPES; i++) {
             View child = getChildAt(i);
             if (child instanceof LiquidGlassView && child.getVisibility() == VISIBLE && child.getWidth() > 0
                     && child.getHeight() > 0 && ((LiquidGlassView) child).presence > 0) {

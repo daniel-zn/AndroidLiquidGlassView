@@ -390,7 +390,7 @@ public class EffectsTest {
                 LiquidGlassContainer container = new LiquidGlassContainer(window.activity);
                 container.setSpacing(0);
                 container.bind(window.source);
-                int size = 8 + random.nextInt(8), count = 1 + random.nextInt(Shaders.MAX_SHAPES);
+                int size = 8 + random.nextInt(8), count = 1 + random.nextInt(LiquidGlassContainer.MAX_SHAPES);
                 window.add(container, 60, 10, size, H - 10);
                 for (int i = 0; i < count; i++) {
                     LiquidGlassView glass = new LiquidGlassView(window.activity);

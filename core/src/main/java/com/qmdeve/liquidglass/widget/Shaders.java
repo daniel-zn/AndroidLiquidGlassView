@@ -293,9 +293,6 @@ final class Shaders {
     private Shaders() {
     }
 
-    /** The largest number of shapes in one glass. */
-    static final int MAX_SHAPES = 16;
-
     static int capacity(int shapes) {
         return shapes <= 1 ? 1 : Integer.highestOneBit(shapes - 1) << 1;
     }

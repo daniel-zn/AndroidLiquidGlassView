@@ -39,18 +39,12 @@ import androidx.annotation.NonNull;
 
 /** Keeps a backdrop for exactly as long as its view is bound and attached, on Android 13 and up. */
 final class Binding implements View.OnAttachStateChangeListener {
-    interface Factory {
-        Backdrop create(ViewGroup source);
-    }
-
     ViewGroup source;
     Backdrop backdrop;
     private final ViewGroup host;
-    private final Factory factory;
 
-    Binding(ViewGroup host, Factory factory) {
+    Binding(ViewGroup host) {
         this.host = host;
-        this.factory = factory;
         host.addOnAttachStateChangeListener(this);
     }
 
@@ -65,7 +59,8 @@ final class Binding implements View.OnAttachStateChangeListener {
         // A container draws the glasses in it.
         if (source != null && host.isAttachedToWindow() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && !(host.getParent() instanceof LiquidGlassContainer)) {
-            backdrop = factory.create(source);
+            backdrop = host instanceof LiquidGlassScrollEdge
+                    ? new LiquidGlassScrollEdge.Renderer((LiquidGlassScrollEdge) host, source) : new GlassRenderer(host, source);
         }
         host.invalidate();
     }

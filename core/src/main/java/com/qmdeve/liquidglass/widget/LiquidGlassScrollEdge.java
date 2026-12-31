@@ -63,7 +63,7 @@ public class LiquidGlassScrollEdge extends FrameLayout {
     public static final int EDGE_TOP = 0;
     public static final int EDGE_BOTTOM = 1;
 
-    private final Binding binding = new Binding(this, this::createRenderer);
+    private final Binding binding = new Binding(this);
     private int style, edge;
 
     public LiquidGlassScrollEdge(@NonNull Context context) {
@@ -82,11 +82,6 @@ public class LiquidGlassScrollEdge extends FrameLayout {
             style = values.getInt(R.styleable.LiquidGlassScrollEdge_liquidGlassEdgeStyle, STYLE_SOFT);
             edge = values.getInt(R.styleable.LiquidGlassScrollEdge_liquidGlassEdge, EDGE_TOP);
         }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private Backdrop createRenderer(ViewGroup source) {
-        return new Renderer(this, source);
     }
 
     /**
@@ -134,7 +129,7 @@ public class LiquidGlassScrollEdge extends FrameLayout {
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private static final class Renderer extends Backdrop {
+    static final class Renderer extends Backdrop {
         private static final int MARGIN = Shaders.SLOT + 1;
         private final LiquidGlassScrollEdge view;
         private int[] area = {};

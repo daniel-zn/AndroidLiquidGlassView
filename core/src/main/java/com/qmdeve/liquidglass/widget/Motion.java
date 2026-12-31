@@ -32,6 +32,7 @@
 package com.qmdeve.liquidglass.widget;
 
 import android.animation.ValueAnimator;
+import android.os.Build;
 import android.view.View;
 import android.view.animation.AnimationUtils;
 
@@ -74,7 +75,7 @@ final class Motion implements Runnable {
         float seconds = Math.min(now - lastFrame, 64) / 1000f;
         lastFrame = now;
         running = false;
-        boolean reduced = !ValueAnimator.areAnimatorsEnabled();
+        boolean reduced = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled();
         for (Spring spring : springs) {
             if (spring.until != 0 && now >= spring.until) spring.target = spring.until = 0;
             running |= spring.until != 0;

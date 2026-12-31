@@ -73,7 +73,7 @@ public class LiquidGlassView extends FrameLayout {
     public static final int APPEARANCE_DARK = 2;
 
     private final float density = getResources().getDisplayMetrics().density;
-    private final Binding binding = new Binding(this, this::createRenderer);
+    private final Binding binding = new Binding(this);
 
     // What it looks like. NaN follows from the size or the style.
     int style = STYLE_REGULAR, appearance = APPEARANCE_AUTO;
@@ -150,11 +150,6 @@ public class LiquidGlassView extends FrameLayout {
         public void close() {
             values.recycle();
         }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private Backdrop createRenderer(ViewGroup source) {
-        return new GlassRenderer(this, source);
     }
 
     /**
