@@ -40,7 +40,9 @@ import android.view.VelocityTracker;
  */
 final class GlassMotion {
     /** The most that a glass grows beyond its size on each side, in dp. */
-    static final float SWELL = 4, STRETCH = 12, LEAN = 4;
+    private static final float SWELL = 4, STRETCH = 12, LEAN = 4;
+    /** All of that together, see proofs/invariants.py. */
+    static final float ROOM = 23;
 
     private final LiquidGlassView view;
     private final float density;
@@ -136,14 +138,15 @@ final class GlassMotion {
 
     private void apply() {
         float width = Math.max(view.getWidth(), 1), height = Math.max(view.getHeight(), 1);
-        float swollen = 2 * SWELL * density * swell.value;
+        // Springs overshoot, but there is only so much room.
+        float swell = Math.min(this.swell.value, 1.1f), swollen = 2 * SWELL * density * swell;
         // Keeps the area, like something liquid would.
-        float s = stretch.value, limit = 2 * STRETCH * density;
+        float s = LiquidGlassView.clamp(stretch.value, -1, 1), limit = 2 * STRETCH * density, lean = LEAN * density;
         float along = 1 + Math.abs(s) * Math.min(0.5f, limit / (s > 0 ? width : height));
-        view.flexX = (1 + Math.min(swollen / width, 0.15f * swell.value)) * (s > 0 ? along : 1 / along);
-        view.flexY = (1 + Math.min(swollen / height, 0.15f * swell.value)) * (s > 0 ? 1 / along : along);
-        view.shiftX = leanX.value;
-        view.shiftY = leanY.value;
+        view.flexX = (1 + Math.min(swollen / width, 0.15f * swell)) * (s > 0 ? along : 1 / along);
+        view.flexY = (1 + Math.min(swollen / height, 0.15f * swell)) * (s > 0 ? 1 / along : along);
+        view.shiftX = LiquidGlassView.clamp(leanX.value, -lean, lean);
+        view.shiftY = LiquidGlassView.clamp(leanY.value, -lean, lean);
         view.presence = presence.value;
         // The light starts under the finger and spreads from there.
         view.glow = Math.max(glow.value, 0);

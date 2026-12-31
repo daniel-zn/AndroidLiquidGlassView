@@ -144,7 +144,7 @@ final class Shaders {
                 float there = rimAt.z;
                 float day = daylight(around, appearance);
                 float gloss = rim.x * there * rimAt.w * (1.0 - 0.5 * veil * (1.0 - day));
-                if (there == 0.0 || sd > shadow.y + shadow.z + 1.0) return half4(0.0);
+                if (there == 0.0 || sd > max(shadow.y + shadow.z, hairline.x) + 1.0) return half4(0.0);
 
                 float cover = clamp(0.5 - sd, 0.0, 1.0);
                 float facing = dot(n, light);

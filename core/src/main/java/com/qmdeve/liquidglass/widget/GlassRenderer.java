@@ -90,15 +90,17 @@ final class GlassRenderer extends Backdrop {
         LiquidGlassView touched = look;
         for (LiquidGlassView shape : shapes) {
             presence = Math.max(presence, shape.presence);
-            room = Math.max(room, shape.room());
+            room = Math.max(room, shape.room() * (shape == host ? 1 : Math.max(Math.abs(shape.getScaleX()), Math.abs(shape.getScaleY()))));
             if (shape.glow > touched.glow) touched = shape;
         }
         float shadowRadius = look.shadowEnabled ? Math.min(Math.max(size * 0.6f, 12), 40) * density : 0;
         float shadowOffset = look.shadowEnabled ? 4 * density : 0;
-        int margin = (int) Math.ceil(shadowRadius + shadowOffset + room * density) + Shaders.SLOT + 1;
+        int capacity = Shaders.capacity(shapes.size());
+        // Also leaves enough room for the average colours, in case the host is very narrow.
+        int margin = Math.max((int) Math.ceil(shadowRadius + shadowOffset + room * density) + Shaders.SLOT + 1,
+                (Shaders.SLOT * capacity - host.getWidth() + 1) / 2);
         float blur = Float.isNaN(look.blurRadius) ? blurRadius((clear ? 1.2f : 3 + 9 * thickness) * density) : look.blurRadius;
 
-        int capacity = Shaders.capacity(shapes.size());
         if (areas.length != 4 * capacity) {
             areas = new int[4 * capacity];
             uniforms = new float[PER_SHAPE * capacity + 24];

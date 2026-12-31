@@ -55,6 +55,9 @@ import com.qmdeve.liquidglass.R;
  * it lifts off and becomes a clear lens over the track.
  */
 abstract class LensControl extends FrameLayout {
+    /** How far the lens spreads to each side at most, in dp. */
+    private static final float STRETCH = 12;
+
     final float density = getResources().getDisplayMetrics().density;
     final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     /** Along the track, from 0 to 1. */
@@ -89,6 +92,7 @@ abstract class LensControl extends FrameLayout {
         lens.setStyle(LiquidGlassView.STYLE_CLEAR);
         lens.setLightAngle(0);
         lens.setBlurRadius(0);
+        lens.lensRoom = STRETCH + 2;  // the lift overshoots a little
         lens.setCornerRadius(Float.MAX_VALUE);
         lens.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         addParts();
@@ -167,7 +171,7 @@ abstract class LensControl extends FrameLayout {
         if (!touching && Math.abs(position.value - position.target) < 0.02f) lift.target = 0;
         float width = lensWidth(true), height = lensHeight(true);
         if (getWidth() == 0 || width == 0) return;
-        float s = stretch.value, along = 1 + 0.35f * Math.abs(s);
+        float s = LiquidGlassView.clamp(stretch.value, -1, 1), along = 1 + Math.abs(s) * Math.min(0.35f, 2 * STRETCH * density / width);
         lens.flexX = (lensWidth(false) + (width - lensWidth(false)) * lift.value) / width * (s > 0 ? along : 1 / along);
         lens.flexY = (lensHeight(false) + (height - lensHeight(false)) * lift.value) / height * (s > 0 ? 1 / along : along);
         lens.setTranslationX(centre(position.value) - width / 2);

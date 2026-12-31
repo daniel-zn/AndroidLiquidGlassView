@@ -96,6 +96,9 @@ public class LiquidGlassView extends FrameLayout {
     private float downX, downY, startTx, startTy;
     private GlassMotion motion;  // created by the first touch or transition
 
+    /** How far the lens of a control may stretch, in dp. */
+    float lensRoom;
+
     /** Called when the glass looks different, for whoever draws a copy of it. */
     Runnable changed;
 
@@ -444,7 +447,7 @@ public class LiquidGlassView extends FrameLayout {
 
     /** How much space the glass needs around it to move, in dp. */
     float room() {
-        return touchEffectEnabled || elasticEnabled ? GlassMotion.SWELL + GlassMotion.STRETCH + GlassMotion.LEAN : 0f;
+        return Math.max(lensRoom, touchEffectEnabled || elasticEnabled ? GlassMotion.ROOM : 0f);
     }
 
     float lightAngle() {

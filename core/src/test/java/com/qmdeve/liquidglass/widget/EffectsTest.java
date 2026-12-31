@@ -145,6 +145,21 @@ public class EffectsTest {
         });
     }
 
+    /** The line around the glass fades out over its whole width, with and without a shadow. */
+    @Test
+    @Config(sdk = 36, qualifiers = "xxxhdpi")
+    public void theOutlineIsNotCutOff() {
+        try (TestWindow window = new TestWindow()) {
+            plain(window, Color.WHITE);
+            LiquidGlassView glass = glass(window, 40, 40, 80, 80);
+            glass.setCornerRadius(0);
+            glass.setShadowEnabled(false);
+            int[] pixels = window.frame();
+            int first = Color.red(pixels[80 * W + 120]), second = Color.red(pixels[80 * W + 121]), third = Color.red(pixels[80 * W + 122]);
+            assertTrue(first + " " + second + " " + third, first < 230 && second < 230 && first <= second && second < third && third < 255);
+        }
+    }
+
     /** The shadow only ever darkens, reaches as far as promised, and can be switched off. */
     @Test
     public void theShadowStaysAroundTheGlass() {
@@ -330,6 +345,31 @@ public class EffectsTest {
         });
     }
 
+    /** Each glass knows what is behind it, even in a container that is smaller than the colours it collects. */
+    @Test
+    public void everyGlassInANarrowContainerAdapts() {
+        forAll(0, 12, random -> {
+            try (TestWindow window = new TestWindow()) {
+                plain(window, 0xFF101010);
+                LiquidGlassContainer container = new LiquidGlassContainer(window.activity);
+                container.setSpacing(0);
+                container.bind(window.source);
+                int size = 8 + random.nextInt(8), count = 1 + random.nextInt(Shaders.MAX_SHAPES);
+                window.add(container, 60, 10, size, H - 10);
+                for (int i = 0; i < count; i++) {
+                    LiquidGlassView glass = new LiquidGlassView(window.activity);
+                    glass.setShadowEnabled(false);
+                    container.addView(glass, at(0, i * 11, size, size));
+                }
+                int[] pixels = window.frame();
+                for (int i = 0; i < count; i++) {
+                    double seen = brightness(pixels[(10 + i * 11 + size / 2) * W + 60 + size / 2]);
+                    assertTrue("glass " + i + " of " + count + " is light: " + seen, seen < 0.5);
+                }
+            }
+        });
+    }
+
     // ---- Motion ----
 
     /** However the time is divided into frames, the spring gets to the same place, and comes to rest there. */
@@ -351,6 +391,34 @@ public class EffectsTest {
             while (springs[1].advance(0.016f)) assertTrue("never rests", ++steps < 20_000);
             assertEquals(springs[1].target, springs[1].value, 0);
             assertEquals(0, springs[1].velocity, 0);
+        });
+    }
+
+    /** However wildly it is thrown around, the glass stays where it has room to be drawn. */
+    @Test
+    public void motionStaysWithinItsRoom() {
+        forAll(0, 12, random -> {
+            try (TestWindow window = new TestWindow()) {
+                int width = 20 + random.nextInt(100), height = 20 + random.nextInt(100);
+                LiquidGlassView glass = glass(window, 10, 10, width, height);
+                glass.setTouchEffectEnabled(true);
+                glass.setElasticEnabled(true);
+                float density = window.activity.getResources().getDisplayMetrics().density, most = 0;
+                long down = SystemClock.uptimeMillis();
+                float x = 20, y = 20;
+                touchScreen(window, glass, down, down, MotionEvent.ACTION_DOWN, x, y);
+                for (int i = 0; i < 80; i++) {
+                    if (random.nextInt(8) == 0) glass.setPressed(random.nextBoolean());
+                    x += (i / 10 % 2 == 0 ? 1 : -1) * random.nextInt(200);
+                    y += random.nextInt(21) - 10;
+                    touchScreen(window, glass, down, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, x, y);
+                    TestWindow.idleFor(8);
+                    float room = glass.room() * density;
+                    most = Math.max(most, Math.max((glass.flexX - 1) * width / 2 + Math.abs(glass.shiftX), (glass.flexY - 1) * height / 2 + Math.abs(glass.shiftY)));
+                    assertTrue(most + " of " + room, most <= room);
+                }
+                assertTrue("hardly moved: " + most, most > 3 * density);
+            }
         });
     }
 

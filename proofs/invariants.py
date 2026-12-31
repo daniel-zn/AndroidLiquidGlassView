@@ -5,7 +5,8 @@ Each invariant is put to Z3 for the current code, where it must hold for every i
 the code used to violate it also for version 1.1.0, where Z3 must find a counterexample.
 
 What this does not cover: the formulas are transcribed from the code by hand. Shader maths is
-proved over the reals, not over GPU floats. The state machines model the documented behaviour of
+proved over the reals, not over GPU floats. Z3 knows no powers and exponentials, so these are
+variables with the few properties that matter, which are stated where they are introduced. The state machines model the documented behaviour of
 android.view.View. The property tests in core/src/test check the real code against the framework.
 """
 import sys
@@ -46,9 +47,8 @@ def mag(a): return If(a < 0, -a, a)
 
 
 # ---- Shader geometry. (ax, ay) is the pixel in the positive quadrant, relative to the centre. ----
-hw, hh, r, ax, ay, rim, amount = Reals("hw hh r ax ay rim amount")
-glass = [hw >= Q(1, 2), hh >= Q(1, 2), r >= 0, rim > 0, 0 <= ax, ax <= hw, 0 <= ay, ay <= hh]
-fits = [r <= hw, r <= hh]
+hw, hh, r, ax, ay, amount = Reals("hw hh r ax ay amount")
+glass = [hw >= Q(1, 2), hh >= Q(1, 2), r >= 0, 0 <= ax, ax <= hw, 0 <= ay, ay <= hh]
 
 
 def hypot(name, x, y):
@@ -57,55 +57,149 @@ def hypot(name, x, y):
     return n, [n >= 0, n * n == x * x + y * y]
 
 
-cx, cy = ax - (hw - r), ay - (hh - r)
-corner, corner_def = hypot("corner", hi(cx, 0), hi(cy, 0))
-sd = corner + lo(hi(cx, cy), 0) - r
-# What the rounded clip of the view keeps. Path and Outline shrink an oversized radius to fit.
-fit = lo(r, lo(hw, hh))
+old_corner, old_def = hypot("corner", hi(ax - (hw - r), 0), hi(ay - (hh - r), 0))
+old_sd = old_corner + lo(hi(ax - (hw - r), ay - (hh - r)), 0) - r
+fit = lo(r, lo(hw, hh))  # Path and Outline shrink an oversized radius to fit
 kx, ky = ax - (hw - fit), ay - (hh - fit)
-in_clip = Or(kx <= 0, ky <= 0, kx * kx + ky * ky <= fit * fit)
+refuted("the shader's edge is the edge of the clip", glass + old_def + [r <= hh],
+        (old_sd <= 0) == Or(kx <= 0, ky <= 0, kx * kx + ky * ky <= fit * fit), dict(halfWidth=hw, halfHeight=hh, radius=r, x=ax, y=ay))
 
-proved("the shader's edge is the edge of the clip", glass + fits + corner_def, (sd <= 0) == in_clip)
-refuted("the shader's edge is the edge of the clip", glass + corner_def + [r <= hh], (sd <= 0) == in_clip,
-        dict(halfWidth=hw, halfHeight=hh, radius=r, x=ax, y=ay))
+# Corners are quarters of a superellipse: with u = a / reach > 0 and f = ux^e + uy^e, the shader returns
+# (root - 1) * reach * f / (root * |v|) where root = f^(1/e) and v = u^(e-1), and the clip keeps f <= 1.
+reach, half, f, root, vlen = Reals("reach half f root vlen")
+power = [reach > 0, f > 0, root > 0, vlen > 0, (root <= 1) == (f <= 1)]
+proved("the shader's edge is the edge of the clip", power, ((root - 1) * reach * f / (root * vlen) <= 0) == (f <= 1))
+ux, uy, len_u = Reals("ux uy len_u")
+circle = [reach > 0, ux > 0, uy > 0, len_u > 0, len_u * len_u == ux * ux + uy * uy]  # e = 2: v = u, f = |u|^2, root = |u|
+proved("round corners have the exact distance", circle, (len_u - 1) * reach * (len_u * len_u) / (len_u * len_u) == (len_u - 1) * reach)
+fits = [0 < r, r <= half, reach == lo(Q(1528, 1000) * r, half)]
+proved("a corner fits its glass and is never smaller than its radius", fits, And(r <= reach, reach <= half))
+# The exponent is -ln 2 / ln(1 - (1 - sqrt(1/2)) * r / reach). It is 2 for q = sqrt(1/2) and grows with q.
+q, half_root = Reals("q half_root")
+proved("corners are at least as full as a circle", fits + [half_root > 0, half_root * half_root == Q(1, 2), q == 1 - (1 - half_root) * r / reach],
+       And(half_root <= q, q < 1))
 
-# Bend profile: x = 1 + min(sd, 0) / rim, d = offset * (1 - sqrt(1 - x^2)), only where -sd < rim.
-x, root, depth = Reals("x root depth")
-profile = [rim > 0, -depth < rim, x * rim == rim + lo(depth, 0)]
-proved("the bend is defined everywhere in the rim", profile, And(0 <= x, x <= 1, 1 - x * x >= 0))
-proved("a pixel never moves further than the offset", profile + [root >= 0, root * root == 1 - x * x],
-       And(0 <= 1 - root, 1 - root <= 1))
+# Bend: x = max(1 - depth / bevel, 0), moved by bend * (1 - sqrt(1 - 0.98 x^2)) inwards.
+x, bend_root, depth, bevel, bend = Reals("x bend_root depth bevel bend")
+profile = [bevel > 0, depth >= 0, bend >= 0, x == hi(1 - depth / bevel, 0), bend_root >= 0, bend_root ** 2 == 1 - Q(98, 100) * x * x]
+proved("the bend is defined everywhere", [bevel > 0, depth >= 0, x == hi(1 - depth / bevel, 0)], And(0 <= x, x <= 1, 1 - Q(98, 100) * x * x > 0))
+proved("a pixel never moves further than the offset", profile, And(0 <= 1 - bend_root, 1 - bend_root < 1))
+proved("by default, light from the rim comes from inside the glass", profile + [half > 0, bevel <= Q(2, 5) * half, bend <= Q(4, 5) * half, depth < bevel],
+       And(depth + bend * (1 - bend_root) >= 0, depth + bend * (1 - bend_root) <= 2 * half))
 
-# Direction of the bend: outside / len or the nearer axis, plus 0.3 towards the edge, normalised.
-nx, ny, mx, my, s2 = Reals("nx ny mx my s2")
-quadrant = [nx >= 0, ny >= 0, nx * nx + ny * ny == 1, mx >= 0, my >= 0, mx * mx + my * my == 1]
-bx, by = nx + Q(3, 10) * mx, ny + Q(3, 10) * my
-proved("the bend direction never degenerates", quadrant, bx * bx + by * by >= 1)
+# Direction of the bend: away from the centre of the corner, or the nearer axis, with the sign of the side.
 px, py = Reals("px py")
 sign = lambda v: If(v > 0, 1, If(v < 0, -1, 0))
 side = lambda v: If(v < 0, -1, 1)
-gx, gy = mag(px) - (hw - amount), mag(py) - (hh - amount)  # amount stands for gradRadius here
+gx, gy = mag(px) - (hw - amount), mag(py) - (hh - amount)  # amount stands for the radius of the normals here
 axis = If(gx >= gy, 1, 0)
 inner = [hw >= 1, hh >= 1, mag(px) <= hw, mag(py) <= hh, amount >= 30, amount <= hw, amount <= hh, gx < 0, gy < 0]
-unit = lambda f: (f(px) * axis) ** 2 + (f(py) * (1 - axis)) ** 2 == 1
+unit = lambda g: (g(px) * axis) ** 2 + (g(py) * (1 - axis)) ** 2 == 1
 proved("no seam on the centre lines", inner, unit(side))
 refuted("no seam on the centre lines", inner, unit(sign), dict(x=px, y=py, halfWidth=hw, halfHeight=hh))
 
-tap, size, off = Reals("tap size off")
-clamped = lo(hi(tap, Q(1, 2)), size - Q(1, 2))
-proved("every sample is inside the glass", [size >= 1], And(clamped >= 0, clamped <= size))
-refuted("every sample is inside the glass", [size == 144, off == -210, tap == Q(1, 2) - off, Q(1, 2) <= size],
-        And(tap >= 0, tap <= size), dict(height=size, offset=off, sampledRow=tap))
+# ---- Merging. sd1 and sd2 are the distances to two shapes, dot is that of their normals. ----
+sd1, sd2, neck, dot, gap, along = Reals("sd1 sd2 neck dot gap along")
+facing = [neck >= 0, -1 <= dot, dot <= 1]
+k = hi(neck * (1 - dot), Q(1, 1000))
+h = hi(k - mag(sd1 - sd2), 0) / k
+union = lo(sd1, sd2) - h * h * k / 4
+weight = If(sd2 < sd1, 1 - h / 2, h / 2)
+proved("a merged glass contains its parts, and exceeds them by at most half the spacing", facing,
+       And(union <= lo(sd1, sd2), union >= lo(sd1, sd2) - hi(neck / 2, Q(1, 4000)), 0 <= weight, weight <= 1))
+proved("shapes further apart than twice the spacing keep their outline", facing + [mag(sd1 - sd2) >= hi(2 * neck, Q(1, 1000))], union == lo(sd1, sd2))
+proved("edges that point the same way just overlap", facing + [dot == 1], union >= lo(sd1, sd2) - Q(1, 4000))
+# A point between two edges that face each other, `along` away from the middle of the gap.
+between = [neck >= Q(1, 2000), gap >= 0, dot == -1, sd1 == gap / 2 + along, sd2 == gap / 2 - along, mag(along) <= gap / 2]
+proved("glasses closer than the spacing are connected", between + [gap <= neck], union <= 0)
+proved("glasses further apart than the spacing are not", between + [gap > neck, along == 0], union > 0)
+smooth = lambda v: (lambda c: c * c * (3 - 2 * c))(lo(hi((v + 1) / 2, 0), 1))
+blend = smooth((sd1 - sd2) / hi(neck, 4))
+proved("a glass keeps its own material unless another one is near", [neck >= 0, sd1 <= 0, sd2 >= hi(neck, 4)], blend == 0)
 
+# ---- The layout of the backdrop: colours in the top left corner, then the blurred source. ----
+node_w, size_w, src, src_w, margin, shapes, cap = Ints("node_w size_w src src_w margin shapes cap")
+start_b = lo(hi(margin - src, 8) + 0.5, node_w - 0.5)
+end_b = hi(lo(margin - src + src_w, node_w) - 0.5, start_b)
+layout = [size_w >= 1, src_w >= 0, margin >= 9, node_w == size_w + 2 * margin]
+tap = Real("tap")
+sample = lo(hi(tap, start_b), end_b)
+proved("every sample is inside the backdrop and never hits the average colours", layout, And(sample >= 8.5, sample <= node_w - 0.5))
+proved("what is on the source is sampled there", layout + [src >= 0, src + size_w <= src_w, tap >= margin + 0.5, tap <= margin + size_w - 0.5], sample == tap)
+size, off, tap2 = Reals("size off tap2")
+refuted("every sample is inside the glass", [size == 144, off == -210, tap2 == Q(1, 2) - off, Q(1, 2) <= size],
+        And(tap2 >= 0, tap2 <= size), dict(height=size, offset=off, sampledRow=tap2))
+capacities = Or(*[And(shapes == n, cap == next(c for c in (1, 2, 4, 8, 16) if c >= n)) for n in range(1, 17)])
+least = lambda m, extra: m >= hi(9, extra)
+proved("the average colour of every glass has a place", [capacities, size_w >= 1, node_w == size_w + 2 * margin, least(margin, (8 * cap - size_w + 1) / 2)], 8 * shapes <= node_w)
+refuted("the average colour of every glass has a place", [capacities, size_w >= 1, node_w == size_w + 2 * margin, margin == 9], 8 * shapes <= node_w,
+        dict(glasses=shapes, width=size_w), version="draft")
+
+# ---- What a glass draws beyond its own size. All lengths in px, dp is the density. ----
+dp, width, swell, s, lean, radius, offset, normal_y, dist = Reals("dp width swell s lean radius offset normal_y dist")
+motion = [dp > 0, width >= 1, 0 <= swell, swell <= Q(11, 10), 0 <= s, s <= 1, mag(lean) <= 4 * dp]
+swollen = 1 + lo(8 * dp * swell / width, Q(15, 100) * swell)
+stretched = 1 + s * lo(Q(1, 2), 24 * dp / width)
+proved("a glass never moves out of the room it has", motion, (width * swollen * stretched - width) / 2 + mag(lean) <= 23 * dp)
+refuted("a glass never moves out of the room it has", [dp > 0, width >= 1, swell == Q(11, 10), s == 1, lean == 4 * dp],
+        (width * swollen * stretched - width) / 2 + mag(lean) <= 20 * dp, dict(density=dp, width=width), version="draft")
+proved("stretching keeps the area", [s >= 0, s <= 1, width >= 1, dp > 0], stretched * (1 / stretched) == 1)
+soft = hi(1 - hi(dist - normal_y * offset, 0) / radius, 0)
+proved("the shadow ends before the edge of what is drawn", [radius > 0, offset >= 0, -1 <= normal_y, normal_y <= 1, dist > radius + offset], soft == 0)
+line = lo(hi(Q(1, 2) + Q(6, 10) * dp - hi(dist, 0), 0), 1)
+proved("the outline has faded out where drawing stops", [dp > 0, dist > Q(6, 10) * dp + 1], line == 0)
+refuted("the outline has faded out where drawing stops", [dp == 4, dist > Q(101, 100)], line == 0, dict(distance=dist), version="draft")
+
+# ---- Colours, premultiplied. ----
 taps = [(2, 0, 0, 1), (2, 1, 0, 1), (2, 2, 0, 1), (0, 2, 0, 1), (0, 2, Q(7, 3), 1), (0, 0, Q(7, 3), 1), (1, 0, Q(7, 3), 1)]
 c = Reals("c0 c1 c2 c3")
 proved("dispersion keeps flat colours", [], And(*[Sum([t[i] * c[i] for t in taps]) / 7 == c[i] for i in range(4)]))
 
-rgb, alpha, tint, t = Reals("rgb alpha tint t")
+rgb, alpha, tint, t, veil, contrast = Reals("rgb alpha tint t veil contrast")
 colour = [0 <= rgb, rgb <= alpha, alpha <= 1, 0 <= tint, tint <= 1, 0 <= t, t <= 1]
-mix = lambda a, b: a * (1 - t) + b * t
-proved("tinting yields a valid premultiplied colour", colour, And(0 <= mix(rgb, tint), mix(rgb, tint) <= mix(alpha, 1), mix(alpha, 1) <= 1))
+mix = lambda a, b, share=t: a * (1 - share) + b * share
+valid = lambda value, a: And(0 <= value, value <= a, a <= 1)
+clamp = lambda value, a: lo(hi(value, 0), a)
+proved("veil, tint and highlight yield a valid colour", colour, valid(mix(rgb, tint), mix(alpha, 1)))
+proved("light from around yields a valid colour", colour, valid(mix(rgb, tint * alpha), alpha))
 refuted("tinting yields a valid premultiplied colour", colour, mix(rgb, tint) <= alpha, dict(rgb=rgb, alpha=alpha, tint=tint, amount=t))
+raw, cover, dark = Reals("raw cover dark")
+proved("whatever else happens, the result is a valid colour", [0 <= alpha, alpha <= 1], valid(clamp(raw, alpha), alpha))
+proved("the edge of the glass mixes with the shadow to a valid colour", colour + [0 <= cover, cover <= 1, 0 <= dark, dark <= 1],
+       valid(rgb * cover + tint * Q(45, 100) * dark * (1 - cover), alpha * cover + dark * (1 - cover)))
+proved("more contrast never makes the glass less covering", [Or(veil == 0, veil == Q(56, 100)), 0 <= contrast, contrast <= 1],
+       And(veil <= veil + (Q(92, 100) - veil) * contrast, veil + (Q(92, 100) - veil) * contrast <= 1))
+luma, preferred, only = Reals("luma preferred only")
+day = mix(smooth((luma - Q(38, 100)) / Q(12, 100) * 2 - 1), preferred, only)
+proved("the glass is light over light and dark over dark content", [0 <= luma, luma <= 1, only == 0],
+       And(0 <= day, day <= 1, Implies(luma >= Q(1, 2), day == 1), Implies(luma <= Q(38, 100), day == 0)))
+
+# ---- Springs. The step uses fade = exp(-decay t), cos and sin of swing t. ----
+x0, v0, decay, swing = Reals("x0 v0 decay swing")
+f1, c1, s1, f2, c2, s2 = Reals("f1 c1 s1 f2 c2 s2")
+def step_x(x, v, fd, co, si): return fd * (x * co + (v + decay * x) / swing * si)
+def step_v(x, v, fd, co, si): return fd * (v * co - (decay * ((v + decay * x) / swing) + swing * x) * si)
+one = (f1, c1, s1)
+both = (f1 * f2, c1 * c2 - s1 * s2, s1 * c2 + c1 * s2)  # exp and the angle sums of cos and sin
+proved("a spring gets to the same place at any frame rate", [swing > 0],
+       And(step_x(step_x(x0, v0, *one), step_v(x0, v0, *one), f2, c2, s2) == step_x(x0, v0, *both),
+           step_v(step_x(x0, v0, *one), step_v(x0, v0, *one), f2, c2, s2) == step_v(x0, v0, *both)))
+# Its derivative at 0, from exp' = -decay, cos' = 0 and sin' = swing, is that of a damped spring.
+push = (v0 + decay * x0) / swing
+proved("a spring obeys its equation", [swing > 0],
+       And(-decay * x0 + push * swing == v0,
+           -decay * v0 - (decay * push + swing * x0) * swing == -2 * decay * v0 - (decay ** 2 + swing ** 2) * x0))
+proved("a spring only loses energy", [swing > 0, decay > 0], v0 * (-2 * decay * v0 - (decay ** 2 + swing ** 2) * x0) + (decay ** 2 + swing ** 2) * x0 * v0 <= 0)
+
+# ---- Controls ----
+total, lens, place = Reals("total lens place")
+centre = lambda p: lens / 2 + p * (total - lens)
+position = lambda at: lo(hi((at - centre(0)) / hi(centre(1) - centre(0), 1), 0), 1)
+track = [lens > 0, total >= lens + 1, 0 <= place, place <= 1]
+proved("a lens stays where it is grabbed, and within the track", track,
+       And(position(centre(place)) == place, centre(place) - lens / 2 >= 0, centre(place) + lens / 2 <= total))
+tab, tabs = Ints("tab tabs")
+proved("a dragged tab lens lands on a tab", [tabs >= 1, 0 <= place, place <= 1, tab == ToInt(place * (tabs - 1) + Q(1, 2))], And(0 <= tab, tab < tabs))
 
 # ---- Setters, over every one of the 2^32 float bit patterns, NaN and infinities included. ----
 F = Float32()
@@ -134,11 +228,9 @@ proved("a dragged view stays inside its parent, or covers it", [w > 0, pw > 0], 
 proved("a drag that needs no limiting is followed exactly", [w > 0, pw > 0, If(w <= pw, inside(tx), covers(tx))], drag == tx)
 refuted("a drag that needs no limiting is followed exactly", [w > 0, pw > 0, start == 0, If(w <= pw, inside(tx), covers(tx))], old == tx, dict(width=w, parent=pw, drag=tx, moved=old))
 speed, faster = Reals("speed faster")
-stretch, squeeze = (lambda s: lo(1 + s / 2, Q(7, 5))), (lambda s: hi(1 - s / 4, Q(3, 5)))
-proved("a drag stretches along its direction and squeezes across", [speed >= 0, faster >= speed],
-       And(1 <= stretch(speed), stretch(speed) <= Q(7, 5), Q(3, 5) <= squeeze(speed), squeeze(speed) <= 1,
-           stretch(faster) >= stretch(speed), squeeze(faster) <= squeeze(speed)))
-
+stretch = lambda v: v / (v + 500)
+proved("a faster drag stretches more, but never beyond the limit", [speed >= 0, faster >= speed],
+       And(0 <= stretch(speed), stretch(speed) < 1, stretch(faster) >= stretch(speed)))
 
 # ---- State machines: an invariant that holds at the start and survives every action always holds. ----
 def machine(name, state, init, actions, invariant):
@@ -150,16 +242,17 @@ def machine(name, state, init, actions, invariant):
 
 
 # One view and the number of its listeners in the window, and all users of the source it is bound to.
-attached, bound, has = Bools("attached bound has")
+attached, bound, has, nested = Bools("attached bound has nested")
 listeners, users, others, api = Ints("listeners users others api")
-on = lambda att, bnd: And(att, bnd, api >= 33)
+on = lambda att, bnd: And(att, bnd, api >= 33, Not(nested))  # a container draws the glasses in it
 count = lambda cond: If(cond, 1, 0)
 connected = lambda att, bnd: {has: on(att, bnd), listeners: listeners - count(has) + count(on(att, bnd)), users: users - count(has) + count(on(att, bnd))}
 machine("a listener and a source user exist exactly while attached and bound",
-        [attached, bound, has, listeners, users, others],
+        [attached, bound, has, nested, listeners, users, others],
         And(Not(attached), Not(bound), Not(has), listeners == 0, users == others, others >= 0), {
             "attach": (Not(attached), {attached: BoolVal(True), **connected(True, bound)}),
             "detach": (attached, {attached: BoolVal(False), **connected(False, bound)}),
+            "moves into or out of a container": (Not(attached), {nested: Not(nested)}),
             "bind": (True, {bound: BoolVal(True), **connected(attached, True)}),
             "unbind": (True, {bound: BoolVal(False), **connected(attached, False)}),
             "other glass comes": (True, {others: others + 1, users: users + 1}),
@@ -186,6 +279,7 @@ machine("a change of the source is never missed", [content, seen, dirty, stale, 
     "someone else draws the source or, in software, a parent": (True, {dirty: BoolVal(False), stale: BoolVal(True)}),
     "a glass records a source around this one": (True, {dirty: BoolVal(False), stale: Or(stale, dirty)}),
     "LiquidGlassView.invalidate()": (True, {stale: BoolVal(True)}),
+    "a glass on the source changes, without a trace": (True, {content: content + 1, stale: BoolVal(True)}),
     "layer is built": (layered, {dirty: BoolVal(False)}),
     "layer is added": (True, {layered: BoolVal(True)}),
     "frame with the glass shown": (True, {seen: If(noticed, content, seen), stale: BoolVal(False), dirty: BoolVal(False)}),
@@ -199,6 +293,20 @@ refuted("a parent's layer built and removed within one frame is noticed", [layer
         substitute(fresh, (layered, BoolVal(False))), gap, version="current")
 refuted("a parent drawn by hand to a hardware canvas is noticed", [dirty, fresh, Not(stale), Not(layered)],
         substitute(fresh, (dirty, BoolVal(False))), gap, version="current")
+
+# Forming and dissolving. The spring either comes closer or, last, arrives exactly at its target.
+value, target, moved = Reals("value target moved")
+visible = Bool("visible")
+settles = lambda v, to: {value: v, target: to, visible: If(And(v == 0, to == 0), False, visible)}  # onDissolved()
+machine("a glass is hidden once it has dissolved, and whole once it has formed", [value, target, visible],
+        And(visible, value == 1, target == 1), {
+            "materialize": (True, {value: If(visible, value, 0), target: RealVal(1), visible: BoolVal(True)}),
+            "dematerialize": (visible, settles(value, RealVal(0))),
+            "setVisibility(VISIBLE)": (True, {value: RealVal(1), target: RealVal(1), visible: BoolVal(True)}),
+            "setVisibility(INVISIBLE)": (True, {value: RealVal(1), target: RealVal(1), visible: BoolVal(False)}),
+            "frame": (And(value != target, moved != target), settles(moved, target)),
+            "last frame, or detached": (True, settles(target, target)),
+        }, And(Or(target == 0, target == 1), Implies(And(visible, value == target), value == 1), Implies(And(value == 0, target == 0), Not(visible))))
 
 print(f"\n{sum(results)} of {len(results)} as expected")
 sys.exit(not all(results))
