@@ -7,7 +7,5 @@
     <string name="dispersion">Dispersion</string>
     <string name="corner">Corner Radius</string>
     <string name="custom_background">Custom Background</string>
-    <string name="tint_alpha">Tint Alpha</string>
-    <string name="setTint">Set Tint</string>
     <string name="a1">Your device does not support image selection</string>
 </resources>

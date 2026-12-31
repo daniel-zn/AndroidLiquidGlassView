@@ -7,46 +7,46 @@
     android:gravity="center"
     android:orientation="vertical">
 
-    <com.qmdeve.blurview.widget.Button
+    <Button
         android:id="@+id/liquidglassview"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Liquid Glass View"
-        android:textColor="@color/white"
-        app:buttonCornerRadius="99dp"
-        app:buttonTextBold="true"
-        app:overlayColor="#0248FB" />
+        android:textColor="@android:color/white"
+        app:cornerRadius="99dp"
+        android:textStyle="bold"
+        app:backgroundTint="#0248FB" />
 
-    <com.qmdeve.blurview.widget.Button
+    <Button
         android:id="@+id/elasticliquidglassview"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Elastic Liquid Glass View"
-        android:textColor="@color/white"
-        app:buttonCornerRadius="99dp"
-        app:buttonTextBold="true"
-        app:overlayColor="#0248FB" />
+        android:textColor="@android:color/white"
+        app:cornerRadius="99dp"
+        android:textStyle="bold"
+        app:backgroundTint="#0248FB" />
 
-    <com.qmdeve.blurview.widget.Button
+    <Button
         android:id="@+id/toucheffectview"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Touch Effect Example"
-        android:textColor="@color/white"
-        app:buttonCornerRadius="99dp"
-        app:buttonTextBold="true"
-        app:overlayColor="#0248FB" />
+        android:textColor="@android:color/white"
+        app:cornerRadius="99dp"
+        android:textStyle="bold"
+        app:backgroundTint="#0248FB" />
 
-    <com.qmdeve.blurview.widget.Button
+    <Button
         android:id="@+id/github"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:icon="@drawable/ic_github"
+        app:icon="@drawable/ic_github"
         android:text="GitHub"
-        android:textColor="@color/white"
-        app:buttonCornerRadius="99dp"
-        app:buttonIconTint="@color/white"
-        app:buttonTextBold="true"
-        app:overlayColor="#0248FB"
-        app:buttonIconSize="20dp"/>
+        android:textColor="@android:color/white"
+        app:cornerRadius="99dp"
+        app:iconTint="@android:color/white"
+        android:textStyle="bold"
+        app:backgroundTint="#0248FB"
+        app:iconSize="20dp"/>
 </LinearLayout>
