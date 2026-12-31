@@ -52,18 +52,19 @@ liquidGlassView.bind(content);
 ### API Reference
 | Method                                | Description                           | Default |
 |-----------------------------------|------------------------------|--------|
-| `bind(ViewGroup source)`          | **Bind the sampling source**                    | `-`    |
-| `setCornerRadius(float px)`       | **Set corner radius (px) (0dp-99dp)**   | `40dp` |
+| `bind(ViewGroup source)`          | **Bind the sampling source.** It must not contain the glass. `null` unbinds | `-`    |
+| `setCornerRadius(float px)`       | **Set corner radius (px).** At most half of the shorter side is used | `40dp` |
 | `setRefractionHeight(float px)`   | **Set refraction height (px) (12dp-50dp)**  | `20dp` |
 | `setRefractionOffset(float px)`   | **Set refraction offset (px) (20dp-120dp)** | `70dp` |
 | `setTintColorRed(float red)`      | **Set tint color (R) (0f-1f)**          | `1.0f` |
 | `setTintColorGreen(float green)`  | **Set tint color (G) (0f-1f)**          | `1.0f` |
 | `setTintColorBlue(float blue)`    | **Set tint color (B) (0f-1f)**          | `1.0f` |
 | `setTintAlpha(float alpha)`       | **Set tint visibility (0f-1f)**         | `0.0f` |
-| `setDispersion(float dispersion)` | **Set dispersion effect (0f-1f)**           | `-`    |
-| `setBlurRadius(float radius)`     | **Set blur radius**                   | `0f`   |
+| `setDispersion(float dispersion)` | **Set dispersion effect (0f-1f)**           | `0.5f` |
+| `setBlurRadius(float radius)`     | **Set blur radius (px) (0f-50f)**     | `0f`   |
 | `setDraggableEnabled(boolean enable)`    | **Enable/Disable dragging**           | `false` |
 | `setElasticEnabled(boolean enable)`    | **Enable/Disable elastic effect**         | `false` |
 | `setTouchEffectEnabled(boolean enable)`    | **Enable/Disable touch effect**     | `false` |
+| `invalidate()`                    | **Record the sampling source again.** Only needed after drawing a parent of it by hand to a hardware canvas | `-` |
 
 ---

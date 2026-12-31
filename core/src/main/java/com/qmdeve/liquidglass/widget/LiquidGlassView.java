@@ -1,7 +1,7 @@
 /*
  * MIT License
  *
- * Copyright (c) 2025-2026 Donny Yale
+ * Copyright (c) 2025-2026 Donny Yang
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal
@@ -23,8 +23,7 @@
  *
  * ===========================================
  * Project: AndroidLiquidGlassView
- * Created Date: 2025-11-01
- * Author: Donny Yale
+ * Author: Donny Yang
  * GitHub: https://github.com/QmDeve/AndroidLiquidGlassView
  * WebSite: https://liquidglass.qmdeve.com
  * ===========================================
@@ -36,188 +35,126 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
-import android.graphics.RectF;
 import android.graphics.Shader;
+import android.os.Build;
 import android.util.AttributeSet;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.qmdeve.liquidglass.LiquidGlass;
-import com.qmdeve.liquidglass.Config;
-import com.qmdeve.liquidglass.util.LiquidTracker;
-import com.qmdeve.liquidglass.util.Utils;
-
 public class LiquidGlassView extends ViewGroup {
 
-    private LiquidGlass glass;
-    private ViewGroup customSource;
-    private final Context context;
-    private float cornerRadius = Utils.dp2px(getResources(), 40), refractionHeight = Utils.dp2px(getResources(), 20), refractionOffset = -Utils.dp2px(getResources(), 70), tintAlpha = 0.0f, tintColorRed = 1.0f, tintColorGreen = 1.0f, tintColorBlue = 1.0f, blurRadius = 0.01f, dispersion = 0.5f, downX, downY, startTx, startTy;
-    private boolean draggableEnabled = false;
-    private boolean elasticEnabled = false;
-    private boolean touchEffectEnabled = false;
-    private Config config;
-    private LiquidTracker liquidTracker;
+    private final float density = getResources().getDisplayMetrics().density;
+    private float cornerRadius = 40 * density;
+    float refractionHeight = 20 * density, refractionOffset = 70 * density;
+    float dispersion = 0.5f, blurRadius;
+    float tintRed = 1f, tintGreen = 1f, tintBlue = 1f, tintAlpha;
 
-    // Glow effect variables
-    private Paint glowPaint;
+    private boolean draggableEnabled, elasticEnabled, touchEffectEnabled;
+    private float downX, downY, startTx, startTy;
+    private ElasticMotion motion;  // created by the first touch that needs it
+
+    private ViewGroup source;
+    private GlassRenderer glass;  // present exactly while attached and bound, on Android 13+
+
+    private final Path clip = new Path();
+    private boolean pressed;
     private float glowX, glowY;
-    private boolean isTouching = false;
-
-    private final Path clipPath = new Path();
-    private final RectF clipRect = new RectF();
+    private Paint glowPaint;
+    private RadialGradient glow;
+    private Matrix glowMatrix;
 
     public LiquidGlassView(Context context) {
-        super(context);
-        setLayerType(LAYER_TYPE_HARDWARE, null);
-        this.context = context;
-        init();
+        this(context, null);
     }
 
     public LiquidGlassView(Context context, @Nullable AttributeSet attrs) {
-        super(context, attrs);
-        setLayerType(LAYER_TYPE_HARDWARE, null);
-        this.context = context;
-        init();
+        this(context, attrs, 0);
     }
 
     public LiquidGlassView(Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
-        setLayerType(LAYER_TYPE_HARDWARE, null);
-        this.context = context;
-        init();
-    }
-
-    private void init() {
         setClipToPadding(false);
         setClipChildren(false);
-        liquidTracker = new LiquidTracker(this);
-
-        glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        glowPaint.setStyle(Paint.Style.FILL);
-    }
-
-    @Override
-    protected void dispatchDraw(@NonNull Canvas canvas) {
-
-        clipRect.set(0, 0, getWidth(), getHeight());
-        clipPath.reset();
-        clipPath.addRoundRect(
-                clipRect,
-                cornerRadius,
-                cornerRadius,
-                Path.Direction.CW
-        );
-
-        int save = canvas.save();
-        canvas.clipPath(clipPath);
-
-        super.dispatchDraw(canvas);
-
-        canvas.restoreToCount(save);
-
-        if (touchEffectEnabled && isTouching) {
-            canvas.save();
-            canvas.clipPath(clipPath);
-
-            float radius = Math.max(getWidth(), getHeight()) * 0.8f;
-            int[] colors = {Color.argb(60,255,255,255), Color.TRANSPARENT};
-            float[] stops = {0f,1f};
-
-            RadialGradient gradient =
-                    new RadialGradient(glowX, glowY, radius, colors, stops, Shader.TileMode.CLAMP);
-
-            glowPaint.setShader(gradient);
-            canvas.drawRect(clipRect, glowPaint);
-
-            canvas.restore();
-        }
-    }
-
-    @Override
-    protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        // Layout all child views
-        for (int i = 0; i < getChildCount(); i++) {
-            View child = getChildAt(i);
-            if (child.getVisibility() != GONE) {
-                // Layout children to fill the entire view
-                child.layout(
-                        getPaddingLeft(),
-                        getPaddingTop(),
-                        getPaddingLeft() + child.getMeasuredWidth(),
-                        getPaddingTop() + child.getMeasuredHeight()
-                );
-            }
-        }
-    }
-
-    @Override
-    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-
-        // Measure all child views
-        for (int i = 0; i < getChildCount(); i++) {
-            View child = getChildAt(i);
-            if (child.getVisibility() != GONE) {
-                measureChild(child, widthMeasureSpec, heightMeasureSpec);
-            }
-        }
     }
 
     /**
      * Bind sampling source
      *
-     * @param source ViewGroup
+     * @param source the view to show through the glass. It must not contain this view. Null unbinds.
      */
-    public void bind(ViewGroup source) {
-        this.customSource = source;
-        if (glass != null && source != null) {
-            glass.init(source);
+    public void bind(@Nullable ViewGroup source) {
+        if (this.source == source) return;
+        disconnect();
+        this.source = source;
+        connect();
+    }
+
+    private void connect() {
+        if (source != null && isAttachedToWindow() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            glass = new GlassRenderer(this, source);
+        }
+        super.invalidate();
+    }
+
+    private void disconnect() {
+        if (glass != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            glass.release();
+            glass = null;
         }
     }
 
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        connect();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        disconnect();
+        pressed = false;
+        if (motion != null) motion.reset();
+        super.onDetachedFromWindow();
+    }
+
     /**
-     * Set the corner radius px
+     * Set the corner radius px. The glass uses at most half of its shorter side.
      *
      * @param px float
      */
     public void setCornerRadius(float px) {
-        float maxPx = getHeight() > 0 ? getHeight() / 2f : Utils.dp2px(getResources(), 99);
-        this.cornerRadius = Math.max(0, Math.min(px, maxPx));
-        invalidate();
-        updateConfig();
+        cornerRadius = clamp(px, 0f, Float.MAX_VALUE);
+        updateClip();
+        updateGlass();
     }
 
     /**
      * Set the refraction height px
      *
-     * @param px float
+     * @param px float (12dp-50dp)
      */
     public void setRefractionHeight(float px) {
-        float minPx = Utils.dp2px(getResources(), 12);
-        float maxPx = Utils.dp2px(getResources(), 50);
-        this.refractionHeight = Math.max(minPx, Math.min(maxPx, px));
-        updateConfig();
+        refractionHeight = clamp(px, 12 * density, 50 * density);
+        updateGlass();
     }
 
     /**
      * Set the refraction offset px
-     * Positive value will be converted to negative
      *
-     * @param px float
+     * @param px float (20dp-120dp)
      */
     public void setRefractionOffset(float px) {
-        float minPx = Utils.dp2px(getResources(), 20);
-        float maxPx = Utils.dp2px(getResources(), 120);
-        px = Math.max(minPx, Math.min(maxPx, px));
-        this.refractionOffset = -px;
-        updateConfig();
+        refractionOffset = clamp(px, 20 * density, 120 * density);
+        updateGlass();
     }
 
     /**
@@ -226,8 +163,8 @@ public class LiquidGlassView extends ViewGroup {
      * @param red float (0f-1f)
      */
     public void setTintColorRed(float red) {
-        this.tintColorRed = red;
-        updateConfig();
+        tintRed = clamp(red, 0f, 1f);
+        updateGlass();
     }
 
     /**
@@ -236,8 +173,8 @@ public class LiquidGlassView extends ViewGroup {
      * @param green float (0f-1f)
      */
     public void setTintColorGreen(float green) {
-        this.tintColorGreen = green;
-        updateConfig();
+        tintGreen = clamp(green, 0f, 1f);
+        updateGlass();
     }
 
     /**
@@ -246,8 +183,8 @@ public class LiquidGlassView extends ViewGroup {
      * @param blue float (0f-1f)
      */
     public void setTintColorBlue(float blue) {
-        this.tintColorBlue = blue;
-        updateConfig();
+        tintBlue = clamp(blue, 0f, 1f);
+        updateGlass();
     }
 
     /**
@@ -256,8 +193,8 @@ public class LiquidGlassView extends ViewGroup {
      * @param alpha float (0f-1f)
      */
     public void setTintAlpha(float alpha) {
-        this.tintAlpha = alpha;
-        updateConfig();
+        tintAlpha = clamp(alpha, 0f, 1f);
+        updateGlass();
     }
 
     /**
@@ -266,18 +203,18 @@ public class LiquidGlassView extends ViewGroup {
      * @param dispersion float (0f-1f)
      */
     public void setDispersion(float dispersion) {
-        this.dispersion = Math.max(0f, Math.min(1f, dispersion));
-        updateConfig();
+        this.dispersion = clamp(dispersion, 0f, 1f);
+        updateGlass();
     }
 
     /**
      * Set the blur radius
      *
-     * @param radius float
+     * @param radius float (0f-50f)
      */
     public void setBlurRadius(float radius) {
-        this.blurRadius = Math.max(0.01f, Math.min(50, radius));
-        updateConfig();
+        blurRadius = clamp(radius, 0f, 50f);
+        updateGlass();
     }
 
     /**
@@ -286,207 +223,169 @@ public class LiquidGlassView extends ViewGroup {
      * @param enabled boolean
      */
     public void setDraggableEnabled(boolean enabled) {
-        this.draggableEnabled = enabled;
-        if (!enabled) {
-            liquidTracker.recycle();
-        }
+        draggableEnabled = enabled;
+        if (!enabled && motion != null) motion.stopTracking();
     }
 
     /**
      * Set whether elastic effect is needed or not
+     *
      * @param enabled boolean
      */
     public void setElasticEnabled(boolean enabled) {
-        this.elasticEnabled = enabled;
-        if (!enabled) {
-            liquidTracker.recycle();
-        }
+        elasticEnabled = enabled;
+        if (!enabled && motion != null) motion.stopTracking();
     }
 
     /**
      * Set whether the touch effect (iOS style press animation) is enabled
+     *
      * @param enabled boolean
      */
     public void setTouchEffectEnabled(boolean enabled) {
-        this.touchEffectEnabled = enabled;
+        touchEffectEnabled = enabled;
+        if (!enabled && pressed) release();
     }
 
-    private void updateConfig() {
-        if (glass == null) {
-            rebuild();
-            return;
-        }
-
-        int w = getWidth();
-        int h = getHeight();
-        if (w <= 0) w = Utils.getDeviceWidthPx(context);
-        if (h <= 0) h = getResources().getDisplayMetrics().heightPixels;
-
-        config.CORNER_RADIUS_PX = cornerRadius;
-        config.REFRACTION_HEIGHT = refractionHeight;
-        config.REFRACTION_OFFSET = refractionOffset;
-        config.BLUR_RADIUS = blurRadius;
-        config.WIDTH = w;
-        config.HEIGHT = h;
-        config.DISPERSION = dispersion;
-        config.TINT_ALPHA = tintAlpha;
-        config.TINT_COLOR_BLUE = tintColorBlue;
-        config.TINT_COLOR_GREEN = tintColorGreen;
-        config.TINT_COLOR_RED = tintColorRed;
-
-        glass.post(() -> glass.updateParameters());
+    private void updateGlass() {
+        if (glass != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) glass.invalidateEffect();
+        super.invalidate();
     }
 
+    /**
+     * Draws the glass again and also what is behind it. Changes behind the glass are noticed by
+     * themselves, unless a parent of the bound view was drawn by hand to a hardware canvas since.
+     */
     @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        post(this::ensureGlass);
+    public void invalidate() {
+        super.invalidate();
+        if (glass != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) glass.invalidateSource();
     }
 
-    @Override
-    protected void onDetachedFromWindow() {
-        removeGlass();
-        super.onDetachedFromWindow();
+    float effectiveCornerRadius() {
+        return Math.min(cornerRadius, Math.min(getWidth(), getHeight()) / 2f);
+    }
+
+    private void updateClip() {
+        float radius = effectiveCornerRadius();
+        clip.rewind();
+        clip.addRoundRect(0, 0, getWidth(), getHeight(), radius, radius, Path.Direction.CW);
+    }
+
+    /** Unlike Math.min and Math.max, never lets a NaN through. */
+    private static float clamp(float value, float min, float max) {
+        return value > min ? Math.min(value, max) : min;
     }
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        if (w != oldw || h != oldh) {
-            if (w > 0 && h > 0) {
-                float maxPx = h / 2f;
-                if (cornerRadius > maxPx) {
-                    cornerRadius = maxPx;
-                }
-                rebuild();
+        updateClip();
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        measureChildren(widthMeasureSpec, heightMeasureSpec);
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        int left = getPaddingLeft(), top = getPaddingTop();
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child.getVisibility() != GONE) {
+                child.layout(left, top, left + child.getMeasuredWidth(), top + child.getMeasuredHeight());
             }
         }
     }
 
-    private void rebuild() {
-        removeGlass();
-        post(this::ensureGlass);
+    @Override
+    protected void dispatchDraw(@NonNull Canvas canvas) {
+        int save = canvas.save();
+        canvas.clipPath(clip);
+        if (glass != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) glass.draw(canvas);
+        super.dispatchDraw(canvas);
+        if (pressed) drawGlow(canvas);
+        canvas.restoreToCount(save);
     }
 
-    private void ensureGlass() {
-        if (glass != null) return;
-
-        int w = getWidth();
-        int h = getHeight();
-        if (w <= 0) w = Utils.getDeviceWidthPx(context);
-        if (h <= 0) h = getResources().getDisplayMetrics().heightPixels;
-
-        config = new Config();
-        config.configure(new Config.Overrides()
-                .noFilter()
-                .contrast(0f)
-                .whitePoint(0f)
-                .chromaMultiplier(1f)
-                .blurRadius(blurRadius)
-                .cornerRadius(cornerRadius)
-                .refractionHeight(refractionHeight)
-                .refractionOffset(refractionOffset)
-                .tintAlpha(tintAlpha)
-                .tintColorRed(tintColorRed)
-                .tintColorGreen(tintColorGreen)
-                .tintColorBlue(tintColorBlue)
-                .dispersion(dispersion)
-                .size(w, h)
-        );
-
-        glass = new LiquidGlass(getContext(), config);
-
-        LayoutParams lp = new LayoutParams(
-                LayoutParams.MATCH_PARENT,
-                LayoutParams.MATCH_PARENT
-        );
-        addView(glass, 0, lp);
-
-        ViewGroup source = customSource;
-        if (source == null && getParent() instanceof ViewGroup) {
-            return;
+    private void drawGlow(Canvas canvas) {
+        if (glow == null) {
+            glow = new RadialGradient(0f, 0f, 1f, Color.argb(60, 255, 255, 255), Color.TRANSPARENT, Shader.TileMode.CLAMP);
+            glowMatrix = new Matrix();
+            glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         }
-        glass.init(source);
+        float radius = Math.max(getWidth(), getHeight()) * 0.8f;
+        glowMatrix.setScale(radius, radius);
+        glowMatrix.postTranslate(glowX, glowY);
+        glow.setLocalMatrix(glowMatrix);
+        glowPaint.setShader(glow);
+        canvas.drawRect(0, 0, getWidth(), getHeight(), glowPaint);
     }
 
-    private void removeGlass() {
-        if (glass != null) {
-            removeView(glass);
-            glass = null;
-        }
+    private ElasticMotion motion() {
+        if (motion == null) motion = new ElasticMotion(this);
+        return motion;
+    }
+
+    private void release() {
+        pressed = false;
+        motion().scaleTo(1f);
+        super.invalidate();
     }
 
     @SuppressLint("ClickableViewAccessibility")
     @Override
-    public boolean onTouchEvent(android.view.MotionEvent e) {
+    public boolean onTouchEvent(MotionEvent e) {
         if (!draggableEnabled && !touchEffectEnabled) return super.onTouchEvent(e);
-        if (elasticEnabled) liquidTracker.applyMovement(e);
+        if (elasticEnabled) motion().onTouch(e);
 
         switch (e.getActionMasked()) {
-            case android.view.MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_DOWN:
                 if (touchEffectEnabled) {
-                    isTouching = true;
-                    liquidTracker.animateScale(1.02f);
-
-                    glowX = e.getX();
-                    glowY = e.getY();
-                    invalidate();
+                    pressed = true;
+                    motion().scaleTo(1.02f);
+                    moveGlow(e);
                 }
-
-                if (draggableEnabled) {
-                    downX = e.getRawX();
-                    downY = e.getRawY();
-                    startTx = getTranslationX();
-                    startTy = getTranslationY();
-                    return true;
-                }
+                downX = e.getRawX();
+                downY = e.getRawY();
+                startTx = getTranslationX();
+                startTy = getTranslationY();
                 break;
-            case android.view.MotionEvent.ACTION_MOVE: {
-                if (touchEffectEnabled) {
-                    glowX = e.getX();
-                    glowY = e.getY();
-                    invalidate();
-                }
-
-                if (draggableEnabled) {
-                    float dx = e.getRawX() - downX;
-                    float dy = e.getRawY() - downY;
-                    float tx = startTx + dx;
-                    float ty = startTy + dy;
-
-                    ViewGroup parent = (ViewGroup) getParent();
-                    if (parent != null) {
-                        int pw = parent.getWidth(), ph = parent.getHeight();
-                        int w = getWidth(), h = getHeight();
-                        if (pw > 0 && ph > 0 && w > 0 && h > 0) {
-                            float minX = -getLeft();
-                            float maxX = pw - getLeft() - w;
-                            float minY = -getTop();
-                            float maxY = ph - getTop() - h;
-                            if (tx < minX) tx = minX;
-                            if (tx > maxX) tx = maxX;
-                            if (ty < minY) ty = minY;
-                            if (ty > maxY) ty = maxY;
-                        }
-                    }
-                    setTranslationX(tx);
-                    setTranslationY(ty);
-                    return true;
-                }
+            case MotionEvent.ACTION_MOVE:
+                if (touchEffectEnabled) moveGlow(e);
+                if (draggableEnabled) dragTo(startTx + e.getRawX() - downX, startTy + e.getRawY() - downY);
                 break;
-            }
-            case android.view.MotionEvent.ACTION_UP:
-            case android.view.MotionEvent.ACTION_CANCEL:
-                if (touchEffectEnabled) {
-                    isTouching = false;
-                    liquidTracker.animateScale(1f);
-                    invalidate();
-                }
-                if (draggableEnabled) return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (pressed) release();
                 break;
         }
 
-        boolean superResult = super.onTouchEvent(e);
-        return touchEffectEnabled || superResult;
+        if (!draggableEnabled) super.onTouchEvent(e);
+        return true;
+    }
+
+    private void moveGlow(MotionEvent e) {
+        glowX = e.getX();
+        glowY = e.getY();
+        super.invalidate();
+    }
+
+    /** Keeps the view inside its parent or, if it is the larger one, keeps the parent covered. */
+    private void dragTo(float tx, float ty) {
+        ViewParent parent = getParent();
+        if (parent instanceof View && ((View) parent).getWidth() > 0 && ((View) parent).getHeight() > 0) {
+            tx = clampToParent(tx, getLeft(), getWidth(), ((View) parent).getWidth());
+            ty = clampToParent(ty, getTop(), getHeight(), ((View) parent).getHeight());
+        }
+        setTranslationX(tx);
+        setTranslationY(ty);
+    }
+
+    static float clampToParent(float translation, int start, int size, int parentSize) {
+        float atStart = -start, atEnd = parentSize - start - size;
+        return clamp(translation, Math.min(atStart, atEnd), Math.max(atStart, atEnd));
     }
 }

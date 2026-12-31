@@ -45,22 +45,22 @@ android {
         minSdk 24
     }
 
-    buildTypes {
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
-        }
-    }
-
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
+    }
+
+    testOptions.unitTests {
+        includeAndroidResources = true
+        all { maxHeapSize = '2g' }
     }
 }
 
 dependencies {
     implementation libs.annotation.jvm
     implementation libs.dynamicanimation
+    testImplementation libs.junit
+    testImplementation libs.robolectric
 }
 
 if (!project.hasProperty('jitpack')) {
