@@ -160,7 +160,7 @@ public class LiquidGlassScrollEdge extends FrameLayout {
                     shader.setFloatUniform("towards", uniforms[4], uniforms[5]);
                     shader.setFloatUniform("fade", uniforms[6], uniforms[7]);
                     shader.setFloatUniform("veil", uniforms[8]);
-                    shader.setFloatUniform("appearance", uniforms[9], uniforms[10]);
+                    shader.setFloatUniform("appearance", uniforms[9], uniforms[10], 0.44f);
                     shader.setFloatUniform("line", uniforms[11]);
                     node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"));
                 }

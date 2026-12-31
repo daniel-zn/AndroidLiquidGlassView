@@ -257,12 +257,31 @@ proved("lighter content reaches a contrast of 3 exactly", quadratic + [wanted >=
 proved("that takes no more than white if white is enough", quadratic + [wanted >= own_y, own_y + 2 * both_y + white_y == 1, wanted <= 1], share <= 1)
 proved("darker content reaches a contrast of 3", [own_y > 0, dim >= 0, dim * dim * own_y == behind / 3 - Q(5, 100)], (dim * dim * own_y + Q(5, 100)) * 3 == behind)
 proved("white has a contrast of at least 2.8 on any dark glass", channels + [bright(cr, cg, cb) <= Q(44, 100)], Q(105, 100) >= Q(28, 10) * (bright(cr * cr, cg * cg, cb * cb) + Q(5, 100)))
-proved("more contrast never makes the glass less covering", [Or(veil == 0, veil == Q(56, 100)), 0 <= contrast, contrast <= 1],
+proved("more contrast never makes the glass less covering", [Or(veil == 0, veil == Q(3, 10), veil == Q(56, 100)), 0 <= contrast, contrast <= 1],
        And(veil <= veil + (Q(92, 100) - veil) * contrast, veil + (Q(92, 100) - veil) * contrast <= 1))
-luma, preferred, only = Reals("luma preferred only")
-day = mix(smooth((luma - Q(38, 100)) / Q(12, 100) * 2 - 1), preferred, only)
-proved("the glass is light over light and dark over dark content", [0 <= luma, luma <= 1, only == 0],
-       And(0 <= day, day <= 1, Implies(luma >= Q(1, 2), day == 1), Implies(luma <= Q(38, 100), day == 0)))
+luma, preferred, only, turn = Reals("luma preferred only turn")
+turning = lambda at: smooth((luma - at + Q(6, 100)) / Q(12, 100) * 2 - 1)
+day = mix(turning(turn), preferred, only)
+proved("the glass is light over light and dark over dark content", [0 <= luma, luma <= 1, only == 0, Or(turn == Q(44, 100), turn == Q(6, 10))],
+       And(0 <= day, day <= 1, Implies(luma >= turn + Q(6, 100), day == 1), Implies(luma <= turn - Q(6, 100), day == 0)))
+# The tint of clear glass, over a grey. White content turns black where the day goes from 0.12 to 0.28, all at the turn 0.6.
+dawn = Real("dawn")
+amount = Q(3, 10) * mix(Q(118, 100), 1, dawn)
+tinted = mix(luma, mix(Q(1057, 10000), 1, dawn), amount)
+grey = [0 <= luma, luma <= 1, dawn == turning(Q(6, 10))]
+proved("dark clear glass is at most 35.4% darker and hardly any lighter than what is behind it", [0 <= luma, luma <= 1, dawn == 0], And(tinted >= luma * Q(646, 1000), tinted <= luma + Q(38, 1000)))
+proved("clear glass over white stays white", grey + [luma == 1], tinted == 1)
+proved("clear glass over black stays almost black", grey + [luma == 0], tinted <= Q(4, 100))
+# The luminance is x ** 2.4 with x = (c + 0.055) / 1.055. As x ** 0.4 is concave, it is below its tangent at 0.47 and
+# above its chord from 0.4 to 1.
+assert 0.47 ** 0.4 < 0.74 and 0.4 ** 0.4 > 0.693
+linear = (tinted + Q(55, 1000)) / Q(1055, 1000)
+at_most, at_least = linear * linear * Q(74, 100) * (Q(6, 10) + Q(4, 10) * linear / Q(47, 100)), linear * linear * (Q(693, 1000) + (linear - Q(4, 10)) * Q(307, 600))
+proved("white content on clear glass has a contrast of 4.5", grey + [dawn <= Q(12, 100)], Q(105, 100) >= Q(45, 10) * (at_most + Q(5, 100)))
+proved("black content on clear glass has a contrast of 4.5", grey + [dawn >= Q(28, 100)], And(linear >= Q(4, 10), linear <= 1, at_least + Q(5, 100) >= Q(45, 10) * Q(5, 100)))
+refuted("white content on clear glass has a contrast of 4.5", grey + [dawn <= Q(42, 100)], Q(105, 100) >= Q(45, 10) * (at_least + Q(5, 100)), dict(brightness=luma), version="draft")
+bare = (luma + Q(55, 1000)) / Q(1055, 1000)
+refuted("so it has without a tint", grey + [dawn <= Q(12, 100), bare >= Q(4, 10)], Q(105, 100) >= Q(45, 10) * (bare * bare * (Q(693, 1000) + (bare - Q(4, 10)) * Q(307, 600)) + Q(5, 100)), dict(brightness=luma), version="9668889")
 
 # ---- Springs. The step uses fade = exp(-decay t), cos and sin of swing t. ----
 x0, v0, decay, swing = Reals("x0 v0 decay swing")

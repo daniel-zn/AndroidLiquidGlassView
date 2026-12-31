@@ -344,6 +344,7 @@ public class LiquidGlassViewTest {
                 int[] plain = window.frame();
                 LiquidGlassView glass = glass(window, 20, 40, 120, 100);
                 glass.setStyle(LiquidGlassView.STYLE_CLEAR);
+                glass.veiled = false;
                 glass.setBlurRadius(1 + random.nextInt(49));
                 window.frame();
                 glass.setBlurRadius(-random.nextInt(2));
@@ -424,6 +425,7 @@ public class LiquidGlassViewTest {
         glass.setBlurRadius(0);
         glass.setShadowEnabled(false);
         glass.gloss = 0;
+        glass.veiled = false;
         return glass;
     }
 

@@ -90,7 +90,10 @@ public class EffectsTest {
 
     // ---- Clear glass ----
 
-    /** Behind the flat part, everything is where and what it is without the glass, down to the last bit. */
+    /**
+     * Behind the flat part, everything is where it is without the glass, and as sharp. It is a third darker or
+     * lighter for the content on the glass, or without that the same down to the last bit.
+     */
     @Test
     public void clearGlassIsClear() {
         forAll(0, 16, random -> {
@@ -102,13 +105,21 @@ public class EffectsTest {
                 float radius = random.nextInt(60), flat = -0.8f * Math.min(width, height) / 2 - 1;
                 glass.setCornerRadius(radius);
                 glass.setLightAngle(random.nextInt(360));
+                glass.veiled = random.nextInt(3) > 0;
+                boolean light = random.nextBoolean();
+                glass.setAppearance(light ? LiquidGlassView.APPEARANCE_LIGHT : LiquidGlassView.APPEARANCE_DARK);
                 int[] seen = window.frame();
                 int compared = 0;
                 for (int y = 0; y < height; y++) {
                     for (int x = 0; x < width; x++) {
                         if (LiquidGlassViewTest.distanceToEdge(x, y, width, height, Math.min(radius, Math.min(width, height) / 2f)) > flat) continue;
                         int i = (top + y) * W + left + x;
-                        assertEquals("at " + x + "," + y, Integer.toHexString(plain[i]), Integer.toHexString(seen[i]));
+                        String what = "at " + x + "," + y + ": " + Integer.toHexString(plain[i]) + " " + Integer.toHexString(seen[i]);
+                        if (!glass.veiled) assertEquals(what, plain[i], seen[i]);
+                        for (int shift = 0; glass.veiled && shift <= 16; shift += 8) {
+                            int before = plain[i] >> shift & 0xFF, after = seen[i] >> shift & 0xFF;
+                            assertEquals(what, light ? 0.7 * before + 0.3 * 255 : 0.646 * before + 0.354 * (shift == 0 ? 0.115 : 0.105) * 255, after, 1.6);
+                        }
                         compared++;
                     }
                 }
@@ -298,7 +309,7 @@ public class EffectsTest {
         forAll(0, 16, random -> {
             try (TestWindow window = new TestWindow()) {
                 int base = random.nextInt(256);
-                if (Math.abs(base - 112) < 12) return;
+                if (Math.abs(base - 153) < 20) return;
                 plain(window, Color.rgb(base, base, base));
                 LiquidGlassContainer container = new LiquidGlassContainer(window.activity);
                 container.bind(window.source);
@@ -319,7 +330,7 @@ public class EffectsTest {
                 }
                 int beside = 100 * W + 80 + 12;
                 assertEquals("frosted glass needs none", frames[0][beside], frames[1][beside]);
-                int change = Color.green(frames[3][beside]) - Color.green(frames[2][beside]), room = base > 112 ? 255 - base : -base;
+                int tinted = Color.green(frames[2][beside]), change = Color.green(frames[3][beside]) - tinted, room = base > 153 ? 255 - tinted : -tinted;
                 assertTrue(base + " changes by " + change, room > 0 ? change > 0.1 * room - 1 : change < 0.1 * room + 1);
                 ink.setBackgroundColor(0x19000000);
                 window.frame();
@@ -339,7 +350,7 @@ public class EffectsTest {
         });
     }
 
-    /** Between the tabs, a clear bar shows what is behind it, and a frosted one does not. */
+    /** Between the tabs, a clear bar shows every detail of what is behind it, and a frosted one does not. */
     @Test
     public void theTabBarCanBeClear() {
         try (TestWindow window = new TestWindow()) {
@@ -348,6 +359,7 @@ public class EffectsTest {
             tabs.addTab("B", null);
             tabs.bind(window.source);
             tabs.setSelectedTab(1);
+            ReflectionHelpers.<LiquidGlassView>getField(tabs, "bar").veiled = false;
             int[] plain = window.frame();
             window.add(tabs, 10, 60, 140, 60);
             for (int style : new int[]{LiquidGlassView.STYLE_REGULAR, LiquidGlassView.STYLE_CLEAR}) {
@@ -367,8 +379,15 @@ public class EffectsTest {
     /** The reason for the material to adapt: black content turns white where black could not be read. */
     @Test
     public void contentIsLegibleOverAnyColor() {
+        for (int style : new int[]{LiquidGlassView.STYLE_REGULAR, LiquidGlassView.STYLE_CLEAR}) isLegibleOverAnyColor(style);
+    }
+
+    private static void isLegibleOverAnyColor(int style) {
+        boolean clear = style == LiquidGlassView.STYLE_CLEAR;
         try (TestWindow window = new TestWindow()) {
-            LiquidGlassView glass = glass(window, 20, 40, 120, 90);
+            // Clear glass has to adapt at any size. The system is light here.
+            LiquidGlassView glass = glass(window, 20, 40, 120, clear ? 110 : 90);
+            glass.setStyle(style);
             glass.setAdaptiveContentEnabled(true);
             View ink = new View(window.activity);
             ink.setBackgroundColor(Color.BLACK);
@@ -376,7 +395,7 @@ public class EffectsTest {
             forAll(0, 150, random -> {
                 int color = 0xFF000000 | random.nextInt(0x1000000);
                 // Right where it changes over, both are grey for a moment.
-                if (Math.abs(brightness(color) - 0.44) < 0.01) return;
+                if (Math.abs(brightness(color) - (clear ? 0.575 : 0.44)) < 0.01) return;
                 plain(window, color);
                 int[] pixels = window.frame();
                 double contrast = contrast(pixels[85 * W + 80], pixels[85 * W + 50]);
@@ -395,8 +414,8 @@ public class EffectsTest {
             glass.addView(ink, new FrameLayout.LayoutParams(20, 20, 17));
             forAll(0, 150, random -> {
                 int color = 0xFF000000 | random.nextInt(0x1000000), accent = random.nextInt(4) == 0 ? color : 0xFF000000 | random.nextInt(0x1000000);
-                if (Math.abs(brightness(color) - 0.44) < 0.03) return;
                 boolean clear = random.nextBoolean();
+                if (Math.abs(brightness(color) - (clear ? 0.575 : 0.44)) < 0.03) return;
                 glass.setStyle(clear ? LiquidGlassView.STYLE_CLEAR : LiquidGlassView.STYLE_REGULAR);
                 plain(window, color);
                 ink.setBackgroundColor(accent);
@@ -407,7 +426,7 @@ public class EffectsTest {
                 double contrast = contrast(pixels[85 * W + 80], pixels[85 * W + 50]);
                 String what = Integer.toHexString(accent) + " -> " + Integer.toHexString(pixels[85 * W + 80]) + " on " + Integer.toHexString(color) + " -> " + Integer.toHexString(pixels[85 * W + 50]) + (clear ? " clear" : "");
                 assertTrue(what + " leads to a contrast of " + contrast, contrast >= 2.6);
-                if (brightness(color) > 0.5 && brightness(accent) < 0.5 && contrast(accent, pixels[85 * W + 50]) > 3.5) {
+                if (brightness(color) > (clear ? 0.61 : 0.5) && brightness(accent) < 0.5 && contrast(accent, pixels[85 * W + 50]) > 3.5) {
                     assertTrue(what + " changed to " + Integer.toHexString(pixels[85 * W + 80]), LiquidGlassViewTest.distance(accent, pixels[85 * W + 80]) <= 3);
                 }
             });
@@ -1194,6 +1213,21 @@ public class EffectsTest {
                 assertEquals(slider.getValue(), heard[0], 0);
             }
         });
+    }
+
+    /** Clear glass is only tinted for the content on it. A lens that lifts off carries none and shows the track as it is. */
+    @Test
+    public void lensesAreNotTinted() {
+        try (TestWindow window = new TestWindow()) {
+            plain(window, Color.WHITE);
+            LiquidGlassSlider slider = (LiquidGlassSlider) control(window, 0);
+            slider.setValue(1);
+            int track = window.frame()[102 * W + 60];
+            drag(window, slider, 121, 100, false);
+            TestWindow.idleFor(1000);
+            int seen = window.frame()[102 * W + 107];  // just within the filled part
+            assertTrue(Integer.toHexString(track) + " " + Integer.toHexString(seen), distance(track, seen) <= 2);
+        }
     }
 
     @Test

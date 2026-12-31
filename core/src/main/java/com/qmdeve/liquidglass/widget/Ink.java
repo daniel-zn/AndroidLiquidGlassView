@@ -46,7 +46,7 @@ final class Ink {
     private final RenderNode content = new RenderNode("LiquidGlassContent"), node = new RenderNode("LiquidGlassInk");
     /** Clear glass leaves everything behind it visible, so content needs something to stand out from. */
     private final RenderNode soft = new RenderNode("LiquidGlassSoftContent"), halo = new RenderNode("LiquidGlassHalo");
-    private float blur, veil = -1, appearance, decided;
+    private float blur, veil = -1, appearance, decided, turn;
 
     /** Records the content. Must be followed by {@link #endRecording}. */
     Canvas beginRecording(int width, int height) {
@@ -76,19 +76,21 @@ final class Ink {
             content.setRenderEffect(blur > 0.01f ? RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.DECAL) : null);
         }
         float veil = adaptive ? glass.veil : -1;
-        if (veil != this.veil || glass.decided != decided || glass.appearance != appearance) {
+        boolean clear = adaptive && veil < 0.5f;
+        if (veil != this.veil || glass.decided != decided || glass.appearance != appearance || glass.turn != turn) {
             this.veil = veil;
             decided = glass.decided;
             appearance = glass.appearance;
+            turn = glass.turn;
             node.setRenderEffect(adaptive ? effect(0) : null);
-            if (veil == 0) {
+            if (clear) {
                 float radius = 4 * view.getResources().getDisplayMetrics().density;
                 soft.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL));
                 halo.setRenderEffect(effect(0.55f));
             }
         }
         record(node, content, glass, slot, view, adaptive);
-        if (veil == 0) {
+        if (clear) {
             soft.setPosition(0, 0, content.getWidth(), content.getHeight());
             soft.beginRecording().drawRenderNode(content);
             soft.endRecording();
@@ -119,7 +121,7 @@ final class Ink {
     private RenderEffect effect(float halo) {
         synchronized (Shaders.class) {
             RuntimeShader shader = Shaders.ink();
-            shader.setFloatUniform("appearance", appearance, decided);
+            shader.setFloatUniform("appearance", appearance, decided, turn);
             shader.setFloatUniform("veil", veil);
             shader.setFloatUniform("halo", halo);
             return RenderEffect.createRuntimeShaderEffect(shader, "content");

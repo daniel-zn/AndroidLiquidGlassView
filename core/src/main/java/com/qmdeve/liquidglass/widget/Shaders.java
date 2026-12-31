@@ -72,17 +72,18 @@ final class Shaders {
 
             // The colour of glass over the given one. Colours keep their strength below the veil, so they
             // must not be limited before. On dark glass, strong ones would be too bright for light text.
-            float4 veiled(float4 c, float day, float amount) {
+            // strength: how far that goes, 1 for frosted glass. Clear glass shows true colours, so there it is 0.
+            float4 veiled(float4 c, float day, float amount, float strength) {
                 float v = min(amount * mix(1.18, 1.0, day), 1.0);
-                c.rgb = intense(c.rgb, 1.0 + mix(1.4, 2.1, day) * v);
+                c.rgb = intense(c.rgb, 1.0 + strength * mix(1.4, 2.1, day) * v);
                 c = mix(c, float4(mix(float3(0.105, 0.105, 0.115), float3(1.0), day), 1.0), v);
                 return float4(shown(c.rgb, c.a), c.a);
             }
 
             // 1 where the glass is light and 0 where it is dark. Unknown backdrops count as the preference.
-            float daylight(float4 around, float2 appearance) {
+            float daylight(float4 around, float3 appearance) {
                 float l = dot(around.rgb, LUMA) / max(around.a, 0.01);
-                return mix(smoothstep(0.38, 0.5, l), appearance.x, max(appearance.y, 1.0 - min(10.0 * around.a, 1.0)));
+                return mix(smoothstep(appearance.z - 0.06, appearance.z + 0.06, l), appearance.x, max(appearance.y, 1.0 - min(10.0 * around.a, 1.0)));
             }
             """;
 
@@ -150,7 +151,7 @@ final class Shaders {
             uniform float dispersion;
             uniform float veil;         // how much of the material covers the backdrop
             uniform float spill;        // how much surrounding colour reaches the surface
-            uniform float2 appearance;  // 0 dark .. 1 light, and whether to use that instead of the backdrop
+            uniform float3 appearance;  // 0 dark .. 1 light, whether to use that, or else the brightness that decides
             uniform float2 light;       // unit vector towards the light
             uniform float4 rim;         // highlight on dark and on light glass, its share from everywhere, px per dp
             uniform float2 hairline;    // width, opacity
@@ -228,7 +229,7 @@ final class Shaders {
                     float tone = dot(c.rgb, LUMA) - 0.5 * c.a;
 
                     // The material: a veil that is light or dark, and some light from the surroundings.
-                    c = veiled(c, day, veil * there);
+                    c = veiled(c, day, veil * there, 1.0);
                     c.rgb = mix(c.rgb, vivid(around, 1.6) * c.a, spill * there);
 
                     // Coloured glass is a little darker over dark content and lighter over light content.
@@ -305,7 +306,7 @@ final class Shaders {
                         }
                         c = sum / weight;
                     }
-                    if (veil > 0.0) c = veiled(c, day, veil * there);
+                    if (veil > 0.0) c = veiled(c, day, veil * there, 0.0);
 
                     // Up to the half, the colour only filters the light, or covers what it does not know.
                     // Beyond that it becomes opaque.
@@ -384,20 +385,22 @@ final class Shaders {
     /** Turns dark content into light content, keeping its hue, where the glass below is dark. */
     private static final String INK = COLOR + """
             uniform shader content;  // the average colour of the shape is in the top left corner
-            uniform float2 appearance;
+            uniform float3 appearance;
             uniform float veil;
             uniform float halo;     // how strong it is, or 0 for the content itself
 
             half4 main(float2 p) {
                 if (p.x < 8.0 && p.y < 8.0) return half4(0.0);
                 float4 c = content.eval(p), around = content.eval(float2(4.0));
-                // Changes over quickly, since halfway it would be as grey as the glass.
-                float day = daylight(around, appearance), dark = 1.0 - smoothstep(0.42, 0.58, day);
+                // Changes over quickly, since halfway it would be as grey as the glass. On clear glass it does so
+                // sooner, because that gets bright along with what is behind it.
+                float day = daylight(around, appearance), frosted = step(0.5, veil), middle = mix(0.2, 0.5, frosted);
+                float dark = 1.0 - smoothstep(middle - 0.08, middle + 0.08, day);
                 // Thin lines have little left once they are blurred. What is faint itself needs no help.
                 if (halo > 0.0) return half4(float4(float3(1.0 - dark), 1.0) * halo * (1.0 - exp(-8.0 * max(c.a - 0.1, 0.0))));
                 c.rgb = clamp(c.rgb + dark * (c.a - 2.0 * dot(c.rgb, LUMA)), 0.0, c.a);
                 // Colours that come too close to that of the glass give way, up to a contrast of 3.
-                float3 glass = veiled(float4(around.rgb / max(around.a, 0.01), 1.0), day, veil).rgb;
+                float3 glass = veiled(float4(around.rgb / max(around.a, 0.01), 1.0), day, veil, frosted).rgb;
                 float3 own = c.rgb / max(c.a, 0.001);
                 float is = luminance(own), behind = luminance(glass) + 0.05;
                 float darker = min(sqrt(max(behind / 3.0 - 0.05, 0.0) / max(is, 0.0001)), 1.0);
@@ -416,7 +419,7 @@ final class Shaders {
             uniform float2 towards;     // unit vector towards the edge
             uniform float2 fade;        // where it begins and ends, as a share of the way to the edge
             uniform float veil;
-            uniform float2 appearance;
+            uniform float3 appearance;
             uniform float line;         // width of the line that ends it
 
             half4 main(float2 p) {

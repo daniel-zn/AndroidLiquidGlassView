@@ -62,12 +62,12 @@ public class LiquidGlassView extends FrameLayout {
     /** Blurs what is behind it and adapts to it, so that content on the glass stays legible. */
     public static final int STYLE_REGULAR = 0;
     /**
-     * Shows what is behind it as it is. For use over photos and videos, and with bold content only.
-     * Bright backgrounds need to be dimmed.
+     * Shows what is behind it in full detail, only a third darker, or lighter over white, so that content on it
+     * is legible. For use over photos and videos, and with bold content.
      */
     public static final int STYLE_CLEAR = 1;
 
-    /** Light over light content and dark over dark content. Large glasses follow the system instead. */
+    /** Light over light content and dark over dark content. Large ones follow the system instead, unless clear. */
     public static final int APPEARANCE_AUTO = 0;
     public static final int APPEARANCE_LIGHT = 1;
     public static final int APPEARANCE_DARK = 2;
@@ -101,6 +101,8 @@ public class LiquidGlassView extends FrameLayout {
 
     /** How far the lens of a control may stretch, in dp. */
     float lensRoom;
+    /** Whether clear glass is tinted for the content on it. A lens carries none. */
+    boolean veiled = true;
 
     /** Called when the glass looks different, for whoever draws a copy of it. */
     Runnable changed;
@@ -541,7 +543,7 @@ public class LiquidGlassView extends FrameLayout {
         if (fallback == null) fallback = new Paint(Paint.ANTI_ALIAS_FLAG);
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         float material = appearance == APPEARANCE_DARK || appearance == APPEARANCE_AUTO && night ? 0.11f : 1f;
-        float veil = (style == STYLE_CLEAR ? 0.2f : 0.75f) * gloss * (1 - tintAlpha), alpha = veil + tintAlpha;
+        float veil = (style == STYLE_CLEAR ? 0.3f : 0.75f) * gloss * (1 - tintAlpha), alpha = veil + tintAlpha;
         if (alpha == 0) return;
         fallback.setColor(Color.rgb(Math.round(255 * (material * veil + tintRed * tintAlpha) / alpha),
                 Math.round(255 * (material * veil + tintGreen * tintAlpha) / alpha),

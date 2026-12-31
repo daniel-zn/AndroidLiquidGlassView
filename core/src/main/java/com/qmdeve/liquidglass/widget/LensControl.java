@@ -92,6 +92,7 @@ abstract class LensControl extends FrameLayout {
         lens.setStyle(LiquidGlassView.STYLE_CLEAR);
         lens.setLightAngle(0);
         lens.setBlurRadius(0);
+        lens.veiled = false;
         lens.lensRoom = STRETCH + 2;  // the lift overshoots a little
         lens.setCornerRadius(Float.MAX_VALUE);
         lens.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);

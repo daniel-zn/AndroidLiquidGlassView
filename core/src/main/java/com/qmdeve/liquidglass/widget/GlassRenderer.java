@@ -55,7 +55,7 @@ final class GlassRenderer extends Backdrop {
             "rim", "hairline", "touch", "shadow", "glint"};
     /** Those that the shadow needs. */
     private static final List<String> BELOW = Arrays.asList("neck", "light", "shadow", "glint");
-    private static final int[] SIZES = {4, 1, 1, 1, 1, 2, 2, 4, 2, 4, 3, 1};
+    private static final int[] SIZES = {4, 1, 1, 1, 1, 3, 2, 4, 2, 4, 3, 1};
 
     private final List<LiquidGlassView> shapes = new ArrayList<>();
     private final RenderNode shadow = new RenderNode("LiquidGlassShadow");
@@ -63,7 +63,7 @@ final class GlassRenderer extends Backdrop {
     private float[] uniforms = {}, uploaded = {};
     private int[] areas = {}, sampled = {};
     /** 0 for dark glass, 1 for light glass, and whether that is decided or only a preference. */
-    float appearance, decided;
+    float appearance, decided, turn;
     /** How much of the glass is its own colour. */
     float veil;
 
@@ -114,7 +114,7 @@ final class GlassRenderer extends Backdrop {
                 (Shaders.SLOT * capacity - host.getWidth() + 1) / 2);
         if (areas.length != 4 * capacity) {
             areas = new int[4 * capacity];
-            uniforms = new float[PER_SHAPE * capacity + 26];
+            uniforms = new float[PER_SHAPE * capacity + 27];
         }
         for (int i = 0; i < capacity; i++) {
             if (i < shapes.size()) describe(i, capacity, margin, clear);
@@ -128,20 +128,25 @@ final class GlassRenderer extends Backdrop {
                 == Configuration.UI_MODE_NIGHT_YES;
         boolean automatic = look.appearance == LiquidGlassView.APPEARANCE_AUTO;
         appearance = (automatic ? night : look.appearance == LiquidGlassView.APPEARANCE_DARK) ? 0 : 1;
-        // A large area that flips would be a distraction, so it follows the system.
-        decided = automatic && Math.min(look.getWidth(), look.getHeight()) <= 96 * density ? 0 : 1;
+        // A large area that flips would be a distraction, so it follows the system. Clear glass cannot: it is too
+        // thin to make up for what is behind it.
+        decided = automatic && (clear || Math.min(look.getWidth(), look.getHeight()) <= 96 * density) ? 0 : 1;
+        // Clear glass is dark for as long as white content has a contrast of 4.5 on it.
+        turn = clear ? 0.6f : 0.44f;
 
         float shadowOpacity = look.shadowEnabled ? 0.05f + 0.04f * thickness : 0;
         float shadowRadius = Math.min(Math.max(size * 0.6f, 12), 40) * density, shadowOffset = 4 * density;
         // A multiple of its pixels, so that they never shift against the glass.
         int coarse = Shaders.COARSE, shadowMargin = ((int) Math.ceil((shadowRadius + shadowOffset + room * density) / coarse) + 1) * coarse;
-        veil = clear ? 0 : 0.56f;
+        // On clear glass, just enough for content to be legible. A third darker, or lighter over white.
+        veil = !clear ? 0.56f : look.veiled ? 0.3f : 0;
         veil += (0.92f - veil) * contrast;
         double angle = Math.toRadians(look.lightAngle());
         int at = PER_SHAPE * capacity;
         at = put(at, bounds.left, bounds.top, bounds.right, bounds.bottom);
         at = put(at, neck, Float.isNaN(look.dispersion) ? clear ? 0.7f : 0.35f : look.dispersion, veil, clear ? 0 : 0.06f * thickness);
-        at = put(at, appearance, decided, (float) Math.sin(angle), (float) -Math.cos(angle));
+        uniforms[at++] = appearance;
+        at = put(at, decided, turn, (float) Math.sin(angle), (float) -Math.cos(angle));
         at = put(at, clear ? 0.8f : 0.5f, clear ? 0.8f : Math.min(0.15f + 1.6f * thickness * thickness, 0.7f), clear ? 0.12f : 0.35f, density);
         float glowX = margin + touched.glowX, glowY = margin + touched.glowY;
         if (touched != host) {
