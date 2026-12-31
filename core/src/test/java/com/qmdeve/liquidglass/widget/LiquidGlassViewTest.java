@@ -419,7 +419,7 @@ public class LiquidGlassViewTest {
     }
 
     /** Leaves only the refraction. */
-    private static LiquidGlassView optics(LiquidGlassView glass) {
+    static LiquidGlassView optics(LiquidGlassView glass) {
         glass.setStyle(LiquidGlassView.STYLE_CLEAR);
         glass.setBlurRadius(0);
         glass.setShadowEnabled(false);
@@ -508,7 +508,7 @@ public class LiquidGlassViewTest {
     }
 
     /** Roughly the signed distance of a pixel to the outline of a glass, negative inside. */
-    private static double distanceToEdge(int x, int y, int width, int height, float r) {
+    static double distanceToEdge(int x, int y, int width, int height, float r) {
         float reach = Math.max(LiquidGlassView.cornerReach(r, Math.min(width, height) / 2f), 0.01f);
         double e = r == 0 ? 2 : LiquidGlassView.cornerExponent(r, reach);
         double ax = Math.abs(x + 0.5 - width / 2f) - (width / 2f - reach), ay = Math.abs(y + 0.5 - height / 2f) - (height / 2f - reach);

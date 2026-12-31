@@ -122,6 +122,37 @@ bevel, bend, x, steep, longest = Reals("bevel bend x steep longest")
 lens = [bevel > 0, bend > 0, 0 <= x, x <= 1, steep >= 0, steep * steep == 1 - Q(98, 100) * x * x, longest > 0, longest * longest == bevel * bevel / Q(98, 100) + bend * bend]
 proved("the edge shows nothing from closer than the visible depth", lens, bevel * (1 - x) + bend * (1 - steep) >= bevel + bend - longest)
 
+# ---- Clear glass. A ray comes from above to a surface that is tilted by an angle with this sine and cosine, and
+# goes on at the sine divided by the index. The shift is the tangent of the difference, times the height. ----
+si, co, index, in_si, in_co, other_si, other_co, tilt, rise, most_tan = Reals("si co index in_si in_co other_si other_co tilt rise most_tan")
+ray = [0 <= si, 0 < co, si * si + co * co == 1, Q(128, 100) <= index, index <= Q(172, 100), in_si * index == si, 0 <= in_co, in_co * in_co == 1 - in_si * in_si]
+proved("light always gets into the glass", ray, And(0 <= in_si, in_si < 1, in_co > 0, co * in_co + si * in_si > 0))
+proved("the edge only bends light inwards", ray, si * in_co - co * in_si >= 0)
+proved("and by less than the glass is wide, by default", [half > 0, 0 <= x, x <= 1, depth == (1 - x) * bevel, bevel > 0, bevel <= Q(8, 10) * half, 0 <= bend, bend <= Q(55, 100) * half,
+                                                       0 <= tilt, tilt <= Q(14, 10), 0 <= rise, rise <= 1], depth + bend * Q(836, 1000) * (1 + Q(83, 100) * rise) * tilt < 2 * half)
+proved("for which the tangent is below 1.4", ray + [most_tan > 0, most_tan * most_tan == index * index - 1], And(si * in_co - co * in_si <= most_tan * (co * in_co + si * in_si), most_tan < Q(14, 10)))
+# Of two colours, the one with the higher index goes on at the smaller sine, other_si. Cross-multiplied, the
+# difference of their tangents is the sine of the angle between them.
+apart = [0 <= other_si, other_si <= in_si, in_si < 1, in_co > 0, other_co > 0, in_co * in_co == 1 - in_si * in_si, other_co * other_co == 1 - other_si * other_si]
+proved("violet bends at least as much as red", apart, in_si * other_co - other_si * in_co >= 0)
+proved("which is what the shader calculates", [si * si + co * co == 1], (si * other_co - co * other_si) * (co * in_co + si * in_si) - (si * in_co - co * in_si) * (co * other_co + si * other_si)
+       == in_si * other_co - other_si * in_co)
+split, spread = Reals("split spread")  # how far the colours are apart, and neighbouring pixels
+for rays in range(1, 13):
+    places = [(Q(2 * i + 1, 2 * rays) - Q(1, 2)) * (split + spread) for i in range(rays)]
+    reached = lambda centre, width: Or(*[mag(at - centre * split) < width * split + spread / 2 + Q(1, 100) for at in places])
+    proved(f"every colour gets some light, {rays} of 12 rays", [split >= 0, spread >= 0], And(reached(-Q(33, 100), Q(36, 100)), reached(0, Q(33, 100)), reached(Q(33, 100), Q(36, 100))))
+total = split + spread + Q(99, 100)
+number = Int("number")
+proved("rays are at most a pixel apart unless they are used up", [split >= 0, spread >= 0, number >= total, number < total + 1, number <= 12], split + spread <= number)
+proved("nothing is spent on what is not bent", [split == 0, spread == 0, number >= total, number < total + 1], number == 1)
+first_w, more_w, flat_c = Reals("first_w more_w flat_c")
+proved("clear glass keeps flat colours", [first_w > 0, more_w >= 0], (first_w * flat_c + more_w * flat_c) / (first_w + more_w) == flat_c)
+shone = Function("shone", RealSort(), RealSort())
+up, sideways, facing = Reals("up sideways facing")
+proved("reflections begin with nothing", [up == 1, sideways == 0], And((1 - up) * (1 - up) == 0,
+       shone(Q(42, 100) * sideways * facing + Q(9075, 10000) * up) + shone(Q(9075, 10000) * up - Q(42, 100) * sideways * facing) / 2 - Q(3, 2) * shone(Q(9075, 10000)) == 0))
+
 # ---- The layout of the backdrop: colours in the top left corner, then the blurred source. ----
 node_w, size_w, src, src_w, margin, shapes, cap = Ints("node_w size_w src src_w margin shapes cap")
 tap = Real("tap")
@@ -149,6 +180,10 @@ least = lambda m, extra: m >= hi(9, extra)
 proved("the average colour of every glass has a place", [capacities, size_w >= 1, node_w == size_w + 2 * margin, least(margin, (8 * cap - size_w + 1) / 2)], 8 * shapes <= node_w)
 refuted("the average colour of every glass has a place", [capacities, size_w >= 1, node_w == size_w + 2 * margin, margin == 9], 8 * shapes <= node_w,
         dict(glasses=shapes, width=size_w), version="draft")
+
+room, blur, dpx = Reals("room blur dpx")
+proved("clear glass reflects nothing that is not there", [room >= 0, blur >= 0, dpx > 0, 0 <= x, x <= 1, depth >= 0, tap == margin + depth - (10 * dpx * x + depth), margin >= room * dpx + Q(12, 10) * blur + 10 * dpx + 9],
+       tap >= 9)
 
 # ---- What a glass draws beyond its own size. All lengths in px, dp is the density. ----
 dp, width, swell, s, lean, radius, offset, normal_y, dist = Reals("dp width swell s lean radius offset normal_y dist")
@@ -194,6 +229,11 @@ valid = lambda value, a: And(0 <= value, value <= a, a <= 1)
 clamp = lambda value, a: lo(hi(value, 0), a)
 proved("veil, tint and highlight yield a valid colour", colour, valid(mix(rgb, tint), mix(alpha, 1)))
 proved("light from around yields a valid colour", colour, valid(mix(rgb, tint * alpha), alpha))
+filtered, body = rgb * (1 - t + t * tint) + (1 - alpha) * t / 2 * tint, alpha + (1 - alpha) * t / 2
+proved("coloured glass yields a valid colour", colour, valid(filtered, body))
+glint, level, away, focus = Reals("glint level away focus")
+proved("gathered light yields a valid colour", colour + [0 <= glint, glint <= 1, 0 <= level, level <= 1, focus == glint * (4 * level * (1 - level)) * tint, focus <= away, away <= 1],
+       valid(focus + rgb * (1 - away), away + alpha * (1 - away)))
 refuted("tinting yields a valid premultiplied colour", colour, mix(rgb, tint) <= alpha, dict(rgb=rgb, alpha=alpha, tint=tint, amount=t))
 raw, cover, dark = Reals("raw cover dark")
 proved("whatever else happens, the result is a valid colour", [0 <= alpha, alpha <= 1], valid(clamp(raw, alpha), alpha))

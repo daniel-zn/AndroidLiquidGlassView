@@ -52,8 +52,10 @@ import java.util.List;
 final class GlassRenderer extends Backdrop {
     private static final int PER_SHAPE = 15;
     private static final String[] NAMES = {"bounds", "neck", "dispersion", "veil", "spill", "appearance", "light",
-            "rim", "hairline", "shadow", "touch"};
-    private static final int[] SIZES = {4, 1, 1, 1, 1, 2, 2, 4, 2, 3, 4};
+            "rim", "hairline", "touch", "shadow", "glint"};
+    /** Those that the shadow needs. */
+    private static final List<String> BELOW = Arrays.asList("neck", "light", "shadow", "glint");
+    private static final int[] SIZES = {4, 1, 1, 1, 1, 2, 2, 4, 2, 4, 3, 1};
 
     private final List<LiquidGlassView> shapes = new ArrayList<>();
     private final RenderNode shadow = new RenderNode("LiquidGlassShadow");
@@ -99,20 +101,20 @@ final class GlassRenderer extends Backdrop {
             float scaleX = shape == host ? 1 : Math.abs(shape.getScaleX()), scaleY = shape == host ? 1 : Math.abs(shape.getScaleY());
             room = Math.max(room, shape.room() * Math.max(scaleX, scaleY));
             float half = Math.min(shape.getWidth() * scaleX, shape.getHeight() * scaleY) / 2;
-            depth = Math.min(depth, visibleDepth(Math.min(bevel(shape, half, clear), half), bend(shape, half, clear) * Math.min(shape.presence, 1)));
+            depth = Math.min(depth, clear ? -Shaders.MIRROR * density : visibleDepth(Math.min(bevel(shape, half, false), half), bend(shape, half, false) * Math.min(shape.presence, 1)));
             if (shape.glow > touched.glow) touched = shape;
         }
         float thickness = Math.min(Math.max((size - 40) / 200, 0), 1);
-        float blur = Float.isNaN(look.blurRadius) ? blurRadius((clear ? 1.2f : Math.max(18.6f * (float) Math.pow(thickness, 0.8), 1.5f)) * density) : look.blurRadius;
+        float blur = Float.isNaN(look.blurRadius) ? clear ? 0 : blurRadius(Math.max(18.6f * (float) Math.pow(thickness, 0.8), 1.5f) * density) : look.blurRadius;
 
         int capacity = Shaders.capacity(shapes.size());
-        // Beyond twice its standard deviation, the blur hardly reaches, and the edge looks further inside
-        // anyway. The average colours need space as well.
-        int margin = Math.max((int) Math.ceil(Math.max(room * density, 1.2f * blur - depth)) + Shaders.SLOT + 1,
+        // Beyond twice its standard deviation, the blur hardly reaches. Clear glass also shows what is next
+        // to it, frosted glass only what is further inside. The average colours need space as well.
+        int margin = Math.max((int) Math.ceil(clear ? room * density + 1.2f * blur - depth : Math.max(room * density, 1.2f * blur - depth)) + Shaders.SLOT + 1,
                 (Shaders.SLOT * capacity - host.getWidth() + 1) / 2);
         if (areas.length != 4 * capacity) {
             areas = new int[4 * capacity];
-            uniforms = new float[PER_SHAPE * capacity + 25];
+            uniforms = new float[PER_SHAPE * capacity + 26];
         }
         for (int i = 0; i < capacity; i++) {
             if (i < shapes.size()) describe(i, capacity, margin, clear);
@@ -138,21 +140,23 @@ final class GlassRenderer extends Backdrop {
         double angle = Math.toRadians(look.lightAngle());
         int at = PER_SHAPE * capacity;
         at = put(at, bounds.left, bounds.top, bounds.right, bounds.bottom);
-        at = put(at, neck, look.dispersion, veil, clear ? 0 : 0.06f * thickness);
+        at = put(at, neck, Float.isNaN(look.dispersion) ? clear ? 0.7f : 0.35f : look.dispersion, veil, clear ? 0 : 0.06f * thickness);
         at = put(at, appearance, decided, (float) Math.sin(angle), (float) -Math.cos(angle));
         at = put(at, clear ? 0.8f : 0.5f, clear ? 0.8f : Math.min(0.15f + 1.6f * thickness * thickness, 0.7f), clear ? 0.12f : 0.35f, density);
-        at = put(at, 0.6f * density, 0.24f + 0.42f * contrast - shadowOpacity, shadowOpacity, shadowRadius);
-        uniforms[at++] = shadowOffset;
-        put(at, margin + touched.glowX, margin + touched.glowY, Math.max(touched.glowRadius, 1), touched.glow);
+        float glowX = margin + touched.glowX, glowY = margin + touched.glowY;
         if (touched != host) {
-            uniforms[at] += touched.getLeft() + touched.getTranslationX();
-            uniforms[at + 1] += touched.getTop() + touched.getTranslationY();
+            glowX += touched.getLeft() + touched.getTranslationX();
+            glowY += touched.getTop() + touched.getTranslationY();
         }
+        at = put(at, 0.6f * density, 0.24f + 0.42f * contrast - shadowOpacity, glowX, glowY);
+        at = put(at, Math.max(touched.glowRadius, 1), touched.glow, shadowOpacity, shadowRadius);
+        uniforms[at] = shadowOffset;
+        uniforms[at + 1] = clear ? 0.4f : 0;
 
         if (!Arrays.equals(uniforms, uploaded)) {
             uploaded = uniforms.clone();
             changed = true;
-            createEffects(capacity, margin - shadowMargin);
+            createEffects(capacity, clear, margin - shadowMargin);
         }
         if (!look.shadowEnabled) shadow.discardDisplayList();
         else if (changed || !shadow.hasDisplayList()) recordShadow(shadowMargin);
@@ -221,13 +225,13 @@ final class GlassRenderer extends Backdrop {
     /** Width of the curved edge. */
     private float bevel(LiquidGlassView view, float half, boolean clear) {
         if (!Float.isNaN(view.refractionHeight)) return view.refractionHeight;
-        return clear ? Math.min(0.3f * half, 16 * density) : Math.min(0.5f * half, 20 * density);
+        return clear ? Math.min(0.8f * half, 34 * density) : Math.min(0.5f * half, 20 * density);
     }
 
     /** How far it moves the light. */
     private float bend(LiquidGlassView view, float half, boolean clear) {
         if (!Float.isNaN(view.refractionOffset)) return view.refractionOffset;
-        return clear ? Math.min(0.8f * half, 40 * density) : Math.min(0.73f * half, 34 * density);
+        return clear ? Math.min(0.55f * half, 30 * density) : Math.min(0.73f * half, 34 * density);
     }
 
     /** How far from its edge the closest thing is that a glass shows, see proofs/invariants.py. */
@@ -267,9 +271,9 @@ final class GlassRenderer extends Backdrop {
         shadow.endRecording();
     }
 
-    private void createEffects(int capacity, float origin) {
+    private void createEffects(int capacity, boolean clear, float origin) {
         synchronized (Shaders.class) {
-            RuntimeShader glass = Shaders.glass(capacity), shadow = Shaders.shadow(capacity);
+            RuntimeShader glass = Shaders.glass(capacity, clear), shadow = Shaders.shadow(capacity);
             int at = 0;
             for (String name : new String[]{"shape", "edge", "tint", "corner"}) {
                 float[] values = Arrays.copyOfRange(uniforms, at, at += (name.equals("corner") ? 3 : 4) * capacity);
@@ -278,8 +282,8 @@ final class GlassRenderer extends Backdrop {
             }
             for (int i = 0; i < NAMES.length; i++) {
                 float[] values = Arrays.copyOfRange(uniforms, at, at += SIZES[i]);
-                glass.setFloatUniform(NAMES[i], values);
-                if (NAMES[i].equals("neck") || NAMES[i].equals("shadow")) shadow.setFloatUniform(NAMES[i], values);
+                if (!NAMES[i].equals("glint")) glass.setFloatUniform(NAMES[i], values);
+                if (BELOW.contains(NAMES[i])) shadow.setFloatUniform(NAMES[i], values);
             }
             shadow.setFloatUniform("origin", origin, origin);
             node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(glass, "content"));

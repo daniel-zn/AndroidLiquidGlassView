@@ -79,7 +79,7 @@ public class LiquidGlassView extends FrameLayout {
     int style = STYLE_REGULAR, appearance = APPEARANCE_AUTO;
     float cornerRadius = 40 * density;
     float refractionHeight = Float.NaN, refractionOffset = Float.NaN, blurRadius = Float.NaN;
-    float dispersion = 0.35f;
+    float dispersion = Float.NaN;
     float tintRed = 1f, tintGreen = 1f, tintBlue = 1f, tintAlpha;
     boolean shadowEnabled = true;
     private float lightAngle = Float.NaN;
@@ -313,7 +313,7 @@ public class LiquidGlassView extends FrameLayout {
     }
 
     /**
-     * Set dispersion
+     * Set how far colours are split where light is bent. By default it depends on the style.
      *
      * @param dispersion float (0f-1f)
      */

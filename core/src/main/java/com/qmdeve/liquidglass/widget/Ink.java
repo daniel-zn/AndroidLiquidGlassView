@@ -44,6 +44,8 @@ import androidx.annotation.RequiresApi;
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 final class Ink {
     private final RenderNode content = new RenderNode("LiquidGlassContent"), node = new RenderNode("LiquidGlassInk");
+    /** Clear glass leaves everything behind it visible, so content needs something to stand out from. */
+    private final RenderNode soft = new RenderNode("LiquidGlassSoftContent"), halo = new RenderNode("LiquidGlassHalo");
     private float blur, veil = -1, appearance, decided;
 
     /** Records the content. Must be followed by {@link #endRecording}. */
@@ -57,6 +59,7 @@ final class Ink {
     }
 
     void draw(Canvas canvas) {
+        canvas.drawRenderNode(halo);  // may be empty, but the glass can become clear without another recording
         canvas.drawRenderNode(node);
     }
 
@@ -67,9 +70,6 @@ final class Ink {
      * @param adaptive whether it changes its colour, or only takes part in the transition of the glass
      */
     void update(GlassRenderer glass, int slot, LiquidGlassView view, boolean adaptive) {
-        int margin = Shaders.SLOT;
-        node.setPosition(-margin, -margin, content.getWidth() + margin, content.getHeight() + margin);
-        node.setAlpha(Math.min(view.presence, 1));
         float blur = view.haze * 8 * view.getResources().getDisplayMetrics().density;
         if (blur != this.blur) {
             this.blur = blur;
@@ -80,8 +80,29 @@ final class Ink {
             this.veil = veil;
             decided = glass.decided;
             appearance = glass.appearance;
-            node.setRenderEffect(adaptive ? effect() : null);
+            node.setRenderEffect(adaptive ? effect(0) : null);
+            if (veil == 0) {
+                float radius = 4 * view.getResources().getDisplayMetrics().density;
+                soft.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL));
+                halo.setRenderEffect(effect(0.55f));
+            }
         }
+        record(node, content, glass, slot, view, adaptive);
+        if (veil == 0) {
+            soft.setPosition(0, 0, content.getWidth(), content.getHeight());
+            soft.beginRecording().drawRenderNode(content);
+            soft.endRecording();
+            record(halo, soft, glass, slot, view, true);
+        } else {
+            halo.discardDisplayList();
+        }
+    }
+
+    /** Records the content together with the colour behind it. */
+    private static void record(RenderNode node, RenderNode content, GlassRenderer glass, int slot, LiquidGlassView view, boolean adaptive) {
+        int margin = Shaders.SLOT;
+        node.setPosition(-margin, -margin, content.getWidth() + margin, content.getHeight() + margin);
+        node.setAlpha(Math.min(view.presence, 1));
         Canvas canvas = node.beginRecording();
         canvas.save();
         canvas.translate(margin, margin);
@@ -95,11 +116,12 @@ final class Ink {
         node.endRecording();
     }
 
-    private RenderEffect effect() {
+    private RenderEffect effect(float halo) {
         synchronized (Shaders.class) {
             RuntimeShader shader = Shaders.ink();
             shader.setFloatUniform("appearance", appearance, decided);
             shader.setFloatUniform("veil", veil);
+            shader.setFloatUniform("halo", halo);
             return RenderEffect.createRuntimeShaderEffect(shader, "content");
         }
     }

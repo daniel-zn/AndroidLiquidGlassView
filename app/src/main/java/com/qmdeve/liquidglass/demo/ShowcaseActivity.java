@@ -65,8 +65,9 @@ public class ShowcaseActivity extends BackgroundActivity {
         ViewGroup content = findViewById(R.id.content);
         LiquidGlassContainer bar = findViewById(R.id.bar);
         LiquidGlassTabs tabs = findViewById(R.id.tabs);
-        this.<LiquidGlassScrollEdge>findViewById(R.id.topEdge).bind(content);
-        this.<LiquidGlassScrollEdge>findViewById(R.id.bottomEdge).bind(content);
+        LiquidGlassScrollEdge topEdge = findViewById(R.id.topEdge), bottomEdge = findViewById(R.id.bottomEdge);
+        topEdge.bind(content);
+        bottomEdge.bind(content);
         bar.bind(content);
         tabs.bind(content);
         tabs.addTab(getString(R.string.home), getDrawable(R.drawable.ic_home));
@@ -84,8 +85,16 @@ public class ShowcaseActivity extends BackgroundActivity {
         items.getChildAt(0).setOnClickListener(v -> pickBackground());
         for (int i = 1; i < items.getChildCount(); i++) items.getChildAt(i).setOnClickListener(v -> menu.dematerialize());
 
-        this.<LiquidGlassSwitch>findViewById(R.id.clear).setOnCheckedChangeListener((view, checked) ->
-                back.setStyle(checked ? LiquidGlassView.STYLE_CLEAR : LiquidGlassView.STYLE_REGULAR));
+        LiquidGlassSwitch clear = findViewById(R.id.clear);
+        clear.setOnCheckedChangeListener((view, checked) -> {
+            int style = checked ? LiquidGlassView.STYLE_CLEAR : LiquidGlassView.STYLE_REGULAR;
+            back.setStyle(style);  // the first one decides for the whole bar
+            tabs.setStyle(style);
+            // Nothing may blur what clear glass is about to show.
+            topEdge.setVisibility(checked ? View.GONE : View.VISIBLE);
+            bottomEdge.setVisibility(checked ? View.GONE : View.VISIBLE);
+        });
+        clear.setChecked(true);
         LiquidGlassSlider spacing = findViewById(R.id.spacing);
         spacing.setValue(0.5f);
         spacing.setOnValueChangeListener((slider, value, fromUser) -> bar.setSpacing(Utils.dp2px(getResources(), 40 * value)));

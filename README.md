@@ -17,6 +17,7 @@
 
 ## Characteristic
 - **Realistic `liquid glass` effect - Physically-based `refraction` and `dispersion` effects**
+- **Clear glass like solid, polished glass - bends every color on its own by Snell's law, mirrors its surroundings, shines, and gathers light in its edge and its shadow**
 - **Adapts like the original - light or dark, blur, thickness and shadow follow from what is behind the glass and from its size**
 - **Moves like the original - glasses merge like drops, form by bending light, glow and stretch under the finger**
 - **Controls included - slider, switch and tabs with a knob that lifts off as a lens, and a scroll edge**

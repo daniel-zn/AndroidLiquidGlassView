@@ -119,6 +119,16 @@ public class LiquidGlassTabs extends LensControl {
     }
 
     /**
+     * Set the style of the bar
+     *
+     * @param style {@link LiquidGlassView#STYLE_REGULAR} or {@link LiquidGlassView#STYLE_CLEAR}
+     */
+    public void setStyle(int style) {
+        bar.setStyle(style);
+        redraw();
+    }
+
+    /**
      * Add a tab
      *
      * @param title shown below the icon, or alone

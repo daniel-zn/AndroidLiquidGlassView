@@ -88,6 +88,280 @@ public class EffectsTest {
         window.source.setBackgroundColor(color);
     }
 
+    // ---- Clear glass ----
+
+    /** Behind the flat part, everything is where and what it is without the glass, down to the last bit. */
+    @Test
+    public void clearGlassIsClear() {
+        forAll(0, 16, random -> {
+            try (TestWindow window = new TestWindow()) {
+                int[] plain = window.frame();
+                int left = random.nextInt(20), top = random.nextInt(40), width = 60 + random.nextInt(80), height = 60 + random.nextInt(90);
+                LiquidGlassView glass = glass(window, left, top, width, height);
+                glass.setStyle(LiquidGlassView.STYLE_CLEAR);
+                float radius = random.nextInt(60), flat = -0.8f * Math.min(width, height) / 2 - 1;
+                glass.setCornerRadius(radius);
+                glass.setLightAngle(random.nextInt(360));
+                int[] seen = window.frame();
+                int compared = 0;
+                for (int y = 0; y < height; y++) {
+                    for (int x = 0; x < width; x++) {
+                        if (LiquidGlassViewTest.distanceToEdge(x, y, width, height, Math.min(radius, Math.min(width, height) / 2f)) > flat) continue;
+                        int i = (top + y) * W + left + x;
+                        assertEquals("at " + x + "," + y, Integer.toHexString(plain[i]), Integer.toHexString(seen[i]));
+                        compared++;
+                    }
+                }
+                assertTrue(compared > 20);
+            }
+        });
+    }
+
+    /** The colours are only moved apart, so together they are as they were. Not even odd sizes add or lose light. */
+    @Test
+    public void bentLightIsNotLost() {
+        forAll(0, 40, random -> {
+            try (TestWindow window = new TestWindow()) {
+                int color = 0xFF000000 | random.nextInt(0x1000000);
+                plain(window, color);
+                int width = 2 + random.nextInt(150), height = 2 + random.nextInt(150);
+                LiquidGlassView glass = LiquidGlassViewTest.optics(glass(window, 5, 10, width, height));
+                glass.setCornerRadius(random.nextInt(80));
+                if (random.nextBoolean()) glass.setRefractionHeight(random.nextInt(3) * random.nextInt(60));
+                if (random.nextBoolean()) glass.setRefractionOffset(random.nextInt(3) * random.nextInt(150));
+                glass.setDispersion(random.nextFloat());
+                for (int seen : window.frame()) {
+                    assertTrue(Integer.toHexString(color) + " " + Integer.toHexString(seen), distance(color, seen) <= 1);
+                }
+            }
+        });
+    }
+
+    private static int distance(int a, int b) {
+        return Math.max(LiquidGlassViewTest.distance(a, b), Math.abs(Color.blue(a) - Color.blue(b)));
+    }
+
+    /** As the bend goes to zero, clear glass leaves everything as it is. This is how it starts to form. */
+    @Test
+    public void refractionBeginsWithNothing() {
+        forAll(0, 12, random -> {
+            try (TestWindow window = new TestWindow()) {
+                int[] plain = window.frame();
+                LiquidGlassView glass = LiquidGlassViewTest.optics(glass(window, 10 + random.nextInt(30), 20 + random.nextInt(40), 40 + random.nextInt(70), 40 + random.nextInt(70)));
+                glass.setCornerRadius(random.nextInt(50));
+                glass.refractionOffset = 0;
+                glass.setDispersion(random.nextFloat());
+                int[] seen = window.frame();
+                // Blending the outline may round differently.
+                for (int i = 0; i < seen.length; i++) assertTrue("at " + i % W + "," + i / W, distance(plain[i], seen[i]) <= 1);
+            }
+        });
+    }
+
+    /** Violet light bends more than red light, at each of the four sides, and more so with more dispersion. */
+    @Test
+    public void colorsBendDifferently() {
+        forAll(0, 24, random -> {
+            try (TestWindow window = new TestWindow()) {
+                plain(window, Color.BLACK);
+                View bright = new View(window.activity);
+                bright.setBackgroundColor(Color.WHITE);
+                int side = random.nextInt(4), from = 14 + random.nextInt(8);  // in the glass, white begins there
+                window.source.addView(bright, at(side == 0 ? 30 + from : 0, side == 1 ? 50 + from : 0,
+                        side == 2 ? 130 - from : W, side == 3 ? 150 - from : H));
+                LiquidGlassView glass = LiquidGlassViewTest.optics(glass(window, 30, 50, 100, 100));
+                glass.setCornerRadius(20);
+                float dispersion = 0.3f + 0.2f * random.nextFloat();
+                double[] split = new double[3];
+                for (int i = 0; i < 3; i++) {
+                    glass.setDispersion(i == 0 ? 0 : i == 1 ? dispersion : 2 * dispersion);
+                    int[] pixels = window.frame();
+                    for (int depth = 1; depth < 40; depth++) {
+                        int x = side == 0 ? 30 + depth : side == 2 ? 129 - depth : 80, y = side == 1 ? 50 + depth : side == 3 ? 149 - depth : 100;
+                        int color = pixels[y * W + x];
+                        if (i == 0) assertTrue("fringes without dispersion: " + Integer.toHexString(color), Color.red(color) == Color.green(color) && Color.green(color) == Color.blue(color));
+                        // The more a colour bends, the further inside it comes from, where it is white.
+                        split[i] += (Color.blue(color) - Color.red(color)) / 255.0;
+                    }
+                }
+                assertTrue("side " + side + ": " + split[1] + " " + split[2], split[1] > 0.2 && split[2] > 1.1 * split[1]);
+            }
+        });
+    }
+
+    /** The rim squeezes a lot into a few pixels. They show the mean of it, and not whatever each one happens to hit. */
+    @Test
+    public void theRimDoesNotTurnDetailsIntoNoise() {
+        forAll(0, 12, random -> {
+            try (TestWindow window = new TestWindow()) {
+                plain(window, Color.BLACK);
+                int first = random.nextInt(2);
+                for (int x = first; x < W; x += 2) {
+                    View line = new View(window.activity);
+                    line.setBackgroundColor(Color.WHITE);
+                    window.source.addView(line, at(x, 0, 1, H));
+                }
+                LiquidGlassView glass = LiquidGlassViewTest.optics(glass(window, 10, 30, 140, 140));
+                glass.setCornerRadius(0);
+                glass.setDispersion(random.nextFloat());
+                glass.setRefractionHeight(30 + random.nextInt(20));
+                glass.setRefractionOffset(30 + random.nextInt(20));
+                int[] pixels = window.frame();
+                double noise = 0;
+                for (int x = 10; x < 13; x++) noise += Math.abs(Color.green(pixels[100 * W + x]) - 127) / 3.0;
+                assertTrue("off by " + noise, noise < 25);
+            }
+        });
+    }
+
+    /** It shines where it faces the light, and the light that it lets through gathers on the other side. */
+    @Test
+    public void theLightComesFromWhereItIs() {
+        forAll(0, 16, random -> {
+            try (TestWindow window = new TestWindow()) {
+                int base = 0x20 + random.nextInt(0x60);
+                plain(window, Color.rgb(base, base, base));
+                LiquidGlassView glass = glass(window, 30, 50, 100, 100);
+                glass.setStyle(LiquidGlassView.STYLE_CLEAR);
+                double angle = random.nextInt(360), lightX = Math.sin(Math.toRadians(angle)), lightY = -Math.cos(Math.toRadians(angle));
+                int[][] frames = new int[2][];
+                for (int i = 0; i < 2; i++) {
+                    glass.setLightAngle((float) angle + 180 * i);
+                    frames[i] = window.frame();
+                }
+                double x = 0, y = 0, below = 0;
+                for (int row = 0; row < H; row++) {
+                    for (int column = 0; column < W; column++) {
+                        double toX = column + 0.5 - 80, toY = row + 0.5 - 100, away = Math.hypot(toX, toY);
+                        int i = row * W + column, green = Color.green(frames[0][i]);
+                        if (away < 49) {
+                            x += Math.max(green - base, 0) * toX;
+                            y += Math.max(green - base, 0) * toY;
+                        } else if (away > 52 && away < 58 && toX * lightX + toY * lightY < -0.8 * away) {
+                            below += green - Color.green(frames[1][i]);
+                        }
+                    }
+                }
+                double towards = (x * lightX + y * lightY) / Math.hypot(x, y);
+                assertTrue("off by " + Math.toDegrees(Math.acos(towards)), towards > 0.97);
+                assertTrue("caustic " + below, below > 200);
+            }
+        });
+    }
+
+    /** The flat middle goes over into the curved edge without a visible line, whatever shines on it. */
+    @Test
+    public void theCurveBeginsWithoutAStep() {
+        forAll(0, 24, random -> {
+            try (TestWindow window = new TestWindow()) {
+                plain(window, 0xFF000000 | random.nextInt(0x1000000));
+                LiquidGlassView glass = glass(window, 10, 30, 140, 140);
+                glass.setStyle(LiquidGlassView.STYLE_CLEAR);
+                glass.setCornerRadius(random.nextInt(70));
+                glass.setLightAngle(random.nextInt(360));
+                int[] pixels = window.frame();
+                for (int depth = 25; depth < 70; depth++) {  // it begins at 34
+                    for (int[] way : new int[][]{{1, 0}, {0, 1}, {-1, 0}, {0, -1}}) {
+                        int x = 80 + way[0] * (70 - depth), y = 100 + way[1] * (70 - depth);
+                        int step = distance(pixels[y * W + x], pixels[(y - way[1]) * W + x - way[0]]);
+                        assertTrue("step of " + step + " at a depth of " + depth, step <= 2);
+                    }
+                }
+            }
+        });
+    }
+
+    /** Tinted clear glass is coloured glass: it filters the light, and only a strong tint covers what is behind it. */
+    @Test
+    public void tintFiltersTheLight() {
+        try (TestWindow window = new TestWindow()) {
+            LiquidGlassView glass = LiquidGlassViewTest.optics(glass(window, 20, 40, 120, 90));
+            forAll(0, 40, random -> {
+                int color = 0xFF000000 | random.nextInt(0x1000000), tint = 0xFF000000 | random.nextInt(0x1000000);
+                float alpha = random.nextFloat();
+                plain(window, color);
+                glass.setTintColor(tint);
+                glass.setTintAlpha(alpha);
+                int seen = window.frame()[85 * W + 80];
+                for (int shift = 0; shift <= 16; shift += 8) {
+                    double t = (tint >> shift & 0xFF) / 255.0, c = color >> shift & 0xFF;
+                    double expected = alpha < 0.5 ? c * (1 - 2 * alpha + 2 * alpha * t) : c * t + (255 - c) * t * (2 * alpha - 1);
+                    assertEquals(Integer.toHexString(color) + " " + Integer.toHexString(tint) + " " + alpha, expected, seen >> shift & 0xFF, 1.6);
+                }
+            });
+        }
+    }
+
+    /** As everything behind clear glass stays visible, content gets some light or shade around it to stand out from. */
+    @Test
+    public void contentStandsOutFromClearGlass() {
+        forAll(0, 16, random -> {
+            try (TestWindow window = new TestWindow()) {
+                int base = random.nextInt(256);
+                if (Math.abs(base - 112) < 12) return;
+                plain(window, Color.rgb(base, base, base));
+                LiquidGlassContainer container = new LiquidGlassContainer(window.activity);
+                container.bind(window.source);
+                window.add(container, 0, 0, W, H);
+                LiquidGlassView first = new LiquidGlassView(window.activity), glass = new LiquidGlassView(window.activity);
+                glass.setAdaptiveContentEnabled(true);
+                container.addView(first, at(0, 0, 10, 10));  // decides on the style
+                container.addView(glass, at(20, 40, 120, 120));
+                View ink = new View(window.activity);
+                ink.setBackgroundColor(Color.BLACK);
+                int[][] frames = new int[4][];
+                for (int i = 0; i < 4; i++) {
+                    if (i == 2) glass.removeView(ink);
+                    if (i % 2 == 1) glass.addView(ink, new FrameLayout.LayoutParams(20, 20, 17));
+                    first.setStyle(i < 2 ? LiquidGlassView.STYLE_REGULAR : LiquidGlassView.STYLE_CLEAR);
+                    window.frame();
+                    frames[i] = window.frame();
+                }
+                int beside = 100 * W + 80 + 12;
+                assertEquals("frosted glass needs none", frames[0][beside], frames[1][beside]);
+                int change = Color.green(frames[3][beside]) - Color.green(frames[2][beside]), room = base > 112 ? 255 - base : -base;
+                assertTrue(base + " changes by " + change, room > 0 ? change > 0.1 * room - 1 : change < 0.1 * room + 1);
+                ink.setBackgroundColor(0x19000000);
+                window.frame();
+                assertEquals("a faint surface is no content", Color.green(frames[2][beside]), Color.green(window.frame()[beside]), 2);
+                ink.setBackgroundColor(Color.BLACK);
+                // Also if it only becomes clear once the content is drawn, and just as long as it is.
+                first.setStyle(LiquidGlassView.STYLE_REGULAR);
+                window.frame();
+                assertArrayEquals(frames[1], window.frame());
+                glass.removeView(ink);
+                glass.addView(ink, new FrameLayout.LayoutParams(20, 20, 17));
+                window.frame();
+                first.setStyle(LiquidGlassView.STYLE_CLEAR);
+                window.frame();
+                assertArrayEquals(frames[3], window.frame());
+            }
+        });
+    }
+
+    /** Between the tabs, a clear bar shows what is behind it, and a frosted one does not. */
+    @Test
+    public void theTabBarCanBeClear() {
+        try (TestWindow window = new TestWindow()) {
+            LiquidGlassTabs tabs = new LiquidGlassTabs(window.activity);
+            tabs.addTab("A", null);
+            tabs.addTab("B", null);
+            tabs.bind(window.source);
+            tabs.setSelectedTab(1);
+            int[] plain = window.frame();
+            window.add(tabs, 10, 60, 140, 60);
+            for (int style : new int[]{LiquidGlassView.STYLE_REGULAR, LiquidGlassView.STYLE_CLEAR}) {
+                tabs.setStyle(style);
+                TestWindow.idleFor(1500);
+                window.frame();
+                int[] seen = window.frame();
+                int same = 0;
+                for (int x = 64; x < 72; x++) if (plain[90 * W + x] == seen[90 * W + x]) same++;
+                assertEquals(style == LiquidGlassView.STYLE_CLEAR ? 8 : 0, same);
+            }
+        }
+    }
+
     // ---- Material ----
 
     /** The reason for the material to adapt: black content turns white where black could not be read. */
@@ -126,6 +400,9 @@ public class EffectsTest {
                 glass.setStyle(clear ? LiquidGlassView.STYLE_CLEAR : LiquidGlassView.STYLE_REGULAR);
                 plain(window, color);
                 ink.setBackgroundColor(accent);
+                // The software renderer here leaves out a layer in the frame in which one within it gets another
+                // size, which it does with the blur. The one on phones does not.
+                window.frame();
                 int[] pixels = window.frame();
                 double contrast = contrast(pixels[85 * W + 80], pixels[85 * W + 50]);
                 String what = Integer.toHexString(accent) + " -> " + Integer.toHexString(pixels[85 * W + 80]) + " on " + Integer.toHexString(color) + " -> " + Integer.toHexString(pixels[85 * W + 50]) + (clear ? " clear" : "");
@@ -227,7 +504,7 @@ public class EffectsTest {
         });
     }
 
-    /** Only as much is blurred as the glass looks at. More of it, which a flat glass needs, looks the same. */
+    /** Only as much is blurred as the glass looks at. More of it, which another glass needs, looks the same. */
     @Test
     public void theBackdropReachesFarEnough() {
         forAll(0, 24, random -> {
@@ -238,7 +515,9 @@ public class EffectsTest {
                 int size = 50 + random.nextInt(50);
                 LiquidGlassView glass = new LiquidGlassView(window.activity), flat = new LiquidGlassView(window.activity);
                 container.addView(glass, at(0, 0, size, size));
+                if (random.nextBoolean()) glass.setStyle(LiquidGlassView.STYLE_CLEAR);
                 container.addView(flat, at(88, 128, 12, 12));
+                flat.lensRoom = 60;
                 glass.setBlurRadius(random.nextInt(51));
                 glass.setScaleX(0.4f + random.nextFloat() * 0.6f);
                 glass.setScaleY(0.4f + random.nextFloat() * 0.6f);
@@ -730,8 +1009,14 @@ public class EffectsTest {
     /** It forms by bending light more and more, so it must start out as good as invisible. */
     @Test
     public void theGlassFormsGradually() {
+        forms(LiquidGlassView.STYLE_REGULAR);
+        forms(LiquidGlassView.STYLE_CLEAR);
+    }
+
+    private static void forms(int style) {
         try (TestWindow window = new TestWindow()) {
             LiquidGlassView glass = glass(window, 20, 40, 120, 100);
+            glass.setStyle(style);
             glass.setVisibility(View.INVISIBLE);
             int[] before = window.frame();
             glass.materialize();

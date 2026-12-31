@@ -64,15 +64,15 @@ liquidGlassView.bind(content);
 | Method                                | Description                           | Default |
 |-----------------------------------|------------------------------|--------|
 | `bind(ViewGroup source)`          | **Bind the sampling source.** It must not contain the glass. `null` unbinds | `-`    |
-| `setStyle(int style)`             | `STYLE_REGULAR` **blurs and adapts to what is behind it.** `STYLE_CLEAR` **shows it as it is**, for bold content over photos and videos | `STYLE_REGULAR` |
+| `setStyle(int style)`             | `STYLE_REGULAR` **blurs and adapts to what is behind it.** `STYLE_CLEAR` **is solid, polished glass**: perfectly clear in the middle, with an edge that refracts, splits colors, mirrors its surroundings and gathers the light. For bold content over photos and videos | `STYLE_REGULAR` |
 | `setAppearance(int appearance)`   | `APPEARANCE_AUTO`, `APPEARANCE_LIGHT` **or** `APPEARANCE_DARK`. Automatic glass up to 96dp follows the content behind it, larger glass follows the system | `APPEARANCE_AUTO` |
-| `setAdaptiveContentEnabled(boolean enable)` | **Turn black content of the glass white** where the glass is dark. Colors keep their hue, and get lighter or darker only where they would vanish on glass of a similar color | `false` |
-| `setTintColor(int color)`         | **Set tint color.** The alpha is how much it covers | none |
+| `setAdaptiveContentEnabled(boolean enable)` | **Turn black content of the glass white** where the glass is dark. Colors keep their hue, and get lighter or darker only where they would vanish on glass of a similar color. On clear glass, a soft halo also sets content apart from what is behind it | `false` |
+| `setTintColor(int color)`         | **Set tint color.** The alpha is how much it covers. Up to the half, it makes clear glass colored glass that only filters the light | none |
 | `setCornerRadius(float px)`       | **Set corner radius (px).** At most half of the shorter side is used | `40dp` |
 | `setRefractionHeight(float px)`   | **Set refraction height (px) (12dp-50dp)**  | by size |
 | `setRefractionOffset(float px)`   | **Set refraction offset (px) (20dp-120dp)** | by size |
-| `setBlurRadius(float radius)`     | **Set blur radius (px) (0f-50f)**     | by style and size |
-| `setDispersion(float dispersion)` | **Set dispersion effect (0f-1f)**           | `0.35f` |
+| `setBlurRadius(float radius)`     | **Set blur radius (px) (0f-50f)**     | by size, or none if clear |
+| `setDispersion(float dispersion)` | **Set how far colors are split where light is bent (0f-1f)** | `0.35f`, or `0.7f` if clear |
 | `setShadowEnabled(boolean enable)` | **Enable/Disable the shadow**        | `true` |
 | `setLightAngle(float degrees)`    | **Set where the light comes from**, clockwise from the top | top, or top left if clear |
 | `setLightFollowsDevice(boolean enable)` | **Keep the light in place while the device is turned.** Uses the gravity sensor | `false` |
@@ -117,6 +117,7 @@ LiquidGlassTabs tabs = findViewById(R.id.tabs);
 tabs.addTab("Home", getDrawable(R.drawable.ic_home));
 tabs.addTab("Search", getDrawable(R.drawable.ic_search));
 tabs.bind(content);  // a floating bar of glass, without it a plain segmented control
+tabs.setStyle(LiquidGlassView.STYLE_CLEAR);
 tabs.setOnTabSelectedListener((view, index) -> { });
 ```
 The value of the slider is between 0 and 1. All of them have `setAccentColor(int color)`, or `liquidGlassAccentColor` in XML. The lens spreads a little beyond the control, so leave some padding around it.

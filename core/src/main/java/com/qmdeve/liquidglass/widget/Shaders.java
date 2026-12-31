@@ -43,6 +43,8 @@ final class Shaders {
     static final int SLOT = 8;
     /** Size of a pixel of the shadow. */
     static final int COARSE = 4;
+    /** How far from the rim of clear glass its reflections reach, in dp. */
+    static final int MIRROR = 10;
 
     private static final String COLOR = """
             const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
@@ -142,14 +144,11 @@ final class Shaders {
                 }
             """;
 
-    /**
-     * The glass itself, over its blurred backdrop.
-     * The dispersion is by Donny Yang and Ahmed Sbai (https://github.com/sbaiahmed1).
-     */
-    private static final String GLASS = SHAPES + """
+    /** Both kinds of glass, over their backdrop. */
+    private static final String LAYER = SHAPES + """
             uniform float4 bounds;      // where the backdrop is
             uniform float dispersion;
-            uniform float veil;         // how much of the material covers the backdrop, 0 = clear
+            uniform float veil;         // how much of the material covers the backdrop
             uniform float spill;        // how much surrounding colour reaches the surface
             uniform float2 appearance;  // 0 dark .. 1 light, and whether to use that instead of the backdrop
             uniform float2 light;       // unit vector towards the light
@@ -160,7 +159,49 @@ final class Shaders {
             float4 tap(float2 p) {
                 return content.eval(clamp(p, bounds.xy, bounds.zw));
             }
+            """;
 
+    /** Begins their main function. After this, c is the colour within the outline. */
+    private static final String BEGIN = """
+            half4 main(float2 p) {
+            """ + MERGE + """
+                float there = rimAt.z;
+                if (there == 0.0 || sd > hairline.x + 1.0) return half4(0.0);
+
+                float day = daylight(around, appearance);
+                float cover = clamp(0.5 - sd, 0.0, 1.0);
+                float depth = max(-sd, 0.0);
+                float gloss = there * rimAt.w;
+                float facing = dot(n, light);
+                float lit = rim.z + (1.0 - rim.z) * facing * facing * (facing > 0.0 ? 1.0 : 0.75);
+                float4 c = float4(0.0);
+            """;
+
+    /** A touch lights the glass up from within: every colour shines brighter. */
+    private static final String TOUCHED = """
+                    if (touch.w > 0.0) {
+                        float2 away = p - touch.xy;
+                        float glow = touch.w * there * exp(-dot(away, away) / (touch.z * touch.z));
+                        c.a = max(c.a, 0.2 * glow);
+                        c.rgb += (0.35 * c.rgb + mix(0.16, 0.06, day) * c.a) * glow;
+                    }
+            """;
+
+    /** Ends it, with a fine line of contact around the glass. */
+    private static final String END = """
+                if (cover < 1.0) {
+                    float a = hairline.y * gloss * (1.0 - 0.4 * lit) * clamp(0.5 + hairline.x - max(sd, 0.0), 0.0, 1.0);
+                    c = c * cover + float4(vivid(around, 3.0) * 0.45 * a, a) * (1.0 - cover);
+                }
+                return half4(c);
+            }
+            """;
+
+    /**
+     * Frosted glass.
+     * The dispersion is by Donny Yang and Ahmed Sbai (https://github.com/sbaiahmed1).
+     */
+    private static final String REGULAR = LAYER + """
             float4 refracted(float2 p, float2 d) {
                 if (dispersion == 0.0) return tap(p + d);
                 float2 s = d * dispersion * 0.12;
@@ -174,26 +215,8 @@ final class Shaders {
                       + tap(p + 3.0 * s) * float4(1.0, 0.0, 7.0 / 3.0, 1.0)) / 7.0;
             }
 
-            half4 main(float2 p) {
-            """ + MERGE + """
-                float there = rimAt.z;
-                if (there == 0.0 || sd > hairline.x + 1.0) return half4(0.0);
-
-                float day = daylight(around, appearance);
-                float cover = clamp(0.5 - sd, 0.0, 1.0);
-                float depth = max(-sd, 0.0);
-                float gloss = 0.0;
-                float facing = 0.0;
-                float lit = 0.0;
+            """ + BEGIN + """
                 float inner = rimAt.x * (2.5 - 1.8 * veil);
-                bool atEdge = depth < max(inner, 12.0 * rim.w);  // beyond that nothing of it is left
-                if (atEdge) {
-                    gloss = there * rimAt.w;
-                    facing = dot(n, light);
-                    lit = rim.z + (1.0 - rim.z) * facing * facing * (facing > 0.0 ? 1.0 : 0.75);
-                }
-
-                float4 c = float4(0.0);
                 if (cover > 0.0) {
                     float x = max(1.0 - depth / rimAt.x, 0.0);
                     if (x > 0.0) {
@@ -217,14 +240,8 @@ final class Shaders {
                     c.rgb -= facing * y * y * 0.07 * gloss * (1.0 - veil) * c.a;
                     c.rgb = clamp(c.rgb, 0.0, c.a);
 
-                    if (touch.w > 0.0) {
-                        // A touch lights the glass up from within: every colour shines brighter.
-                        float2 away = p - touch.xy;
-                        float glow = touch.w * there * exp(-dot(away, away) / (touch.z * touch.z));
-                        c.a = max(c.a, 0.2 * glow);
-                        c.rgb += (0.35 * c.rgb + mix(0.16, 0.06, day) * c.a) * glow;
-                    }
-                    if (atEdge) {
+            """ + TOUCHED + """
+                    if (depth < max(inner, 12.0 * rim.w)) {  // beyond that nothing of it is left
                         float shine = min(lit * gloss * mix(rim.x, rim.y, day) * (0.95 * exp(-depth * depth / (0.6 * rim.w * rim.w))
                                 + 0.28 * veil * exp(-depth / (2.2 * rim.w))), 1.0);
                         float3 hue = (c.rgb + 0.15) / (max(c.r, max(c.g, c.b)) + 0.15);
@@ -234,14 +251,92 @@ final class Shaders {
                     }
                     c.rgb = clamp(c.rgb, 0.0, c.a);
                 }
-                if (cover < 1.0) {
-                    // A fine line of contact around it.
-                    float a = hairline.y * gloss * (1.0 - 0.4 * lit) * clamp(0.5 + hairline.x - max(sd, 0.0), 0.0, 1.0);
-                    c = c * cover + float4(vivid(around, 3.0) * 0.45 * a, a) * (1.0 - cover);
-                }
-                return half4(c);
+            """ + END;
+
+    /**
+     * Clear glass: what a ray from straight above does in a solid piece of it, with a surface that is
+     * as round as a squircle at the edge and floats above the backdrop.
+     */
+    private static final String CLEAR = LAYER + """
+            """ + "const float mirror = " + MIRROR + ".0;\n" + """
+
+            float slopeAt(float x) {
+                float x3 = x * x * x, root = sqrt(1.0 - x3 * x);
+                return 0.62 * x3 / (root * sqrt(root));
             }
-            """;
+
+            // How far the ray ends up from where it came in, as a share of that at the rim. By Snell's law.
+            // x: where it hits the curved edge, 0 at the inner end .. 1 at the rim. index: how much the glass refracts
+            float shift(float x, float index) {
+                float slope = slopeAt(x), cosine = 1.0 / sqrt(1.0 + slope * slope), sine = slope * cosine;
+                float sine2 = sine / index, cosine2 = sqrt(1.0 - sine2 * sine2);
+                float height = 1.0 + 0.83 * sqrt(sqrt(1.0 - x * x * x * x));
+                return 0.836 * height * (sine * cosine2 - cosine * sine2) / (cosine * cosine2 + sine * sine2);
+            }
+
+            // How a light in that direction shines on the surface: a glossy core within a wide sheen.
+            float shine(float cosine) {
+                float a = max(cosine, 0.0), b = a * a, c = b * b, d = c * c, e = d * d;
+                return d * (0.16 + e * (0.24 + e * e * e * e));
+            }
+            """ + BEGIN + """
+                if (cover > 0.0) {
+                    float x = clamp(1.0 - depth / rimAt.x, 0.0, 0.992);
+                    if (x == 0.0) {
+                        c = tap(p);
+                    } else {
+                        // Every colour takes its own way. Where neighbouring pixels look at places that are
+                        // far apart, each of them shows the mean of all that lies in between.
+                        float far = rimAt.y * there, spread = 0.22 * dispersion;
+                        float red = far * shift(x, 1.5 - spread), split = far * shift(x, 1.5 + spread) - red;
+                        float next = far * shift(max(x - 1.0 / rimAt.x, 0.0), 1.5);
+                        float reach = max(abs(red + 0.5 * split - next - 1.0) - 1.0, 0.0);
+                        // The rays are a pixel apart. In the middle, a single one is left.
+                        float rays = clamp(ceil(split + reach + 0.99), 1.0, 12.0);
+                        float3 widths = split * float3(0.36, 0.33, 0.36) + 0.5 * reach + 0.01;
+                        float4 sum = float4(0.0), weight = float4(0.0);
+                        for (int i = 0; i < 12; i++) {
+                            if (float(i) >= rays) break;
+                            float at = ((float(i) + 0.5) / rays - 0.5) * (split + reach);
+                            float3 off = (at - split * float3(-0.33, 0.0, 0.33)) / widths;
+                            float4 share = float4(max(1.0 - off * off, 0.0), 1.0);
+                            sum += share * tap(p - n * (red + 0.5 * split + at));
+                            weight += share;
+                        }
+                        c = sum / weight;
+                    }
+                    if (veil > 0.0) c = veiled(c, day, veil * there);
+
+                    // Up to the half, the colour only filters the light, or covers what it does not know.
+                    // Beyond that it becomes opaque.
+                    c.rgb *= mix(float3(1.0), paint.rgb, min(2.0 * paint.a, 1.0) * there);
+                    c += (1.0 - c.a) * min(paint.a, 0.5) * there * float4(paint.rgb, 1.0);
+                    c = mix(c, float4(paint.rgb, 1.0), clamp(2.0 * paint.a - 1.0, 0.0, 1.0) * there);
+            """ + TOUCHED + """
+                    if (x > 0.0 && gloss > 0.0) {
+                        float slope = slopeAt(x), up = 1.0 / sqrt(1.0 + slope * slope), side = slope * up;
+                        // The steeper the surface, the more it reflects: the light above where it is flat,
+                        // then a dark horizon, and at the rim what is next to the glass.
+                        float look = 2.0 * up * up - 1.0;
+                        float3 seen = tap(p + n * (mirror * rim.w * x + depth)).rgb;
+                        seen = mix(seen, float3(0.18), smoothstep(-0.75, -0.25, look));
+                        seen = mix(seen, float3(0.8), smoothstep(-0.1, 0.9, look));
+                        c.rgb = mix(c.rgb, seen, (1.0 - up) * (1.0 - up) * gloss);
+
+                        // The edge that faces away from the light focuses it, each colour in another place.
+                        float away = max(-facing, 0.0);
+                        float3 focus = (x - float3(0.66, 0.74, 0.82)) / float3(0.11, 0.10, 0.09);
+                        c.rgb += 0.22 * gloss * away * away * exp(-focus * focus) * (0.15 * c.a + 0.85 * dot(around.rgb, LUMA));
+
+                        // Two lights above the glass, and the sharp edge that catches both of them.
+                        float s = shine(0.42 * side * facing + 0.9075 * up) + 0.5 * shine(0.9075 * up - 0.42 * side * facing) - 1.5 * shine(0.9075);
+                        c = mix(c, float4(1.0), min(0.85 * gloss * max(s, 0.0), 1.0));
+                        float near = depth / (0.55 * rim.w), both = facing * facing * (facing > 0.0 ? facing : 0.55);
+                        c = mix(c, float4(1.0), (0.11 + 0.84 * both) * gloss * exp(-near * near));
+                    }
+                    c.rgb = clamp(c.rgb, 0.0, c.a);
+                }
+            """ + END;
 
     /**
      * The shadow below the glass, which is too soft to need the full resolution. It carries some
@@ -249,6 +344,8 @@ final class Shaders {
      */
     private static final String SHADOW = SHAPES + """
             uniform float2 origin;      // of this, seen from the glass
+            uniform float2 light;       // unit vector towards the light
+            uniform float glint;        // how much of it clear glass focuses next to itself
 
             half4 main(float2 p) {
             """ + "p = " + COARSE + ".0 * p + origin;\n" + MERGE + """
@@ -256,7 +353,17 @@ final class Shaders {
                 float soft = max(1.0 - max(sd - n.y * shadow.z, 0.0) / shadow.y, 0.0);
                 float inside = clamp(1.5 + sd / 8.0, 0.0, 1.0);  // clear glass would show it
                 float a = shadow.x * rimAt.z * mix(0.75, 1.0, smoothstep(0.75, 1.0, l)) * soft * soft * inside;
-                return half4(float4(vivid(around, 3.0) * 0.45 * a, a));
+                float4 c = float4(vivid(around, 3.0) * 0.45 * a, a);
+                float away = max(-dot(n, light), 0.0);
+                if (glint * away > 0.0) {
+                    // It makes what is there brighter, so there is none on black and none on white. Each
+                    // colour ends up in another place, like within the glass.
+                    float3 focus = (max(sd, 0.0) / shadow.z - float3(1.0, 0.85, 0.7)) / float3(1.1, 1.0, 0.9);
+                    float3 bright = glint * 4.0 * l * (1.0 - l) * rimAt.z * rimAt.w * away * away * inside * exp(-focus * focus) * (0.5 + 0.5 * vivid(around, 1.6));
+                    float covers = max(bright.r, max(bright.g, bright.b));
+                    c = float4(bright, covers) + c * (1.0 - covers);
+                }
+                return half4(c);
             }
             """;
 
@@ -279,12 +386,15 @@ final class Shaders {
             uniform shader content;  // the average colour of the shape is in the top left corner
             uniform float2 appearance;
             uniform float veil;
+            uniform float halo;     // how strong it is, or 0 for the content itself
 
             half4 main(float2 p) {
                 if (p.x < 8.0 && p.y < 8.0) return half4(0.0);
                 float4 c = content.eval(p), around = content.eval(float2(4.0));
                 // Changes over quickly, since halfway it would be as grey as the glass.
                 float day = daylight(around, appearance), dark = 1.0 - smoothstep(0.42, 0.58, day);
+                // Thin lines have little left once they are blurred. What is faint itself needs no help.
+                if (halo > 0.0) return half4(float4(float3(1.0 - dark), 1.0) * halo * (1.0 - exp(-8.0 * max(c.a - 0.1, 0.0))));
                 c.rgb = clamp(c.rgb + dark * (c.a - 2.0 * dot(c.rgb, LUMA)), 0.0, c.a);
                 // Colours that come too close to that of the glass give way, up to a contrast of 3.
                 float3 glass = veiled(float4(around.rgb / max(around.a, 0.01), 1.0), day, veil).rgb;
@@ -324,7 +434,7 @@ final class Shaders {
             }
             """;
 
-    private static final RuntimeShader[] GLASSES = new RuntimeShader[5], SHADOWS = new RuntimeShader[5];
+    private static final RuntimeShader[] FROSTED = new RuntimeShader[5], CLEARS = new RuntimeShader[5], SHADOWS = new RuntimeShader[5];
     private static RuntimeShader average, ink, scrollEdge;
 
     private Shaders() {
@@ -339,8 +449,8 @@ final class Shaders {
      * effects share these. They belong to the UI thread, whichever that is: use them synchronized.
      */
 
-    static RuntimeShader glass(int capacity) {
-        return forShapes(GLASSES, GLASS, capacity);
+    static RuntimeShader glass(int capacity, boolean clear) {
+        return clear ? forShapes(CLEARS, CLEAR, capacity) : forShapes(FROSTED, REGULAR, capacity);
     }
 
     static RuntimeShader shadow(int capacity) {
