@@ -63,6 +63,20 @@ final class Shaders {
                 return clamp(d + max(dot(c - d, LUMA), 0.0), 0.0, limit);
             }
 
+            // As in the definition of contrast, if the exponent is 2 instead of 2.4 with a linear start.
+            float luminance(float3 c) {
+                return dot(c * c, LUMA);
+            }
+
+            // The colour of glass over the given one. Colours keep their strength below the veil, so they
+            // must not be limited before. On dark glass, strong ones would be too bright for light text.
+            float4 veiled(float4 c, float day, float amount) {
+                float v = min(amount * mix(1.18, 1.0, day), 1.0);
+                c.rgb = intense(c.rgb, 1.0 + mix(1.4, 2.1, day) * v);
+                c = mix(c, float4(mix(float3(0.105, 0.105, 0.115), float3(1.0), day), 1.0), v);
+                return float4(shown(c.rgb, c.a), c.a);
+            }
+
             // 1 where the glass is light and 0 where it is dark. Unknown backdrops count as the preference.
             float daylight(float4 around, float2 appearance) {
                 float l = dot(around.rgb, LUMA) / max(around.a, 0.01);
@@ -191,12 +205,7 @@ final class Shaders {
                     float tone = dot(c.rgb, LUMA) - 0.5 * c.a;
 
                     // The material: a veil that is light or dark, and some light from the surroundings.
-                    // Colours keep their strength below it, so they must not be limited before. On dark glass,
-                    // strong ones would be too bright for light text.
-                    float v = min(veil * mix(1.18, 1.0, day), 1.0) * there;
-                    c.rgb = intense(c.rgb, 1.0 + mix(1.4, 2.1, day) * v);
-                    c = mix(c, float4(mix(float3(0.105, 0.105, 0.115), float3(1.0), day), 1.0), v);
-                    c.rgb = shown(c.rgb, c.a);
+                    c = veiled(c, day, veil * there);
                     c.rgb = mix(c.rgb, vivid(around, 1.6) * c.a, spill * there);
 
                     // Coloured glass is a little darker over dark content and lighter over light content.
@@ -269,13 +278,24 @@ final class Shaders {
     private static final String INK = COLOR + """
             uniform shader content;  // the average colour of the shape is in the top left corner
             uniform float2 appearance;
+            uniform float veil;
 
             half4 main(float2 p) {
                 if (p.x < 8.0 && p.y < 8.0) return half4(0.0);
-                float4 c = content.eval(p);
+                float4 c = content.eval(p), around = content.eval(float2(4.0));
                 // Changes over quickly, since halfway it would be as grey as the glass.
-                float dark = 1.0 - smoothstep(0.42, 0.58, daylight(content.eval(float2(4.0)), appearance));
-                return half4(half3(clamp(c.rgb + dark * (c.a - 2.0 * dot(c.rgb, LUMA)), 0.0, c.a)), c.a);
+                float day = daylight(around, appearance), dark = 1.0 - smoothstep(0.42, 0.58, day);
+                c.rgb = clamp(c.rgb + dark * (c.a - 2.0 * dot(c.rgb, LUMA)), 0.0, c.a);
+                // Colours that come too close to that of the glass give way, up to a contrast of 3.
+                float3 glass = veiled(float4(around.rgb / max(around.a, 0.01), 1.0), day, veil).rgb;
+                float3 own = c.rgb / max(c.a, 0.001);
+                float is = luminance(own), behind = luminance(glass) + 0.05;
+                float darker = min(sqrt(max(behind / 3.0 - 0.05, 0.0) / max(is, 0.0001)), 1.0);
+                // The share t of white for which the luminance of own + t * (1 - own) is just enough.
+                float a = max(luminance(1.0 - own), 0.0001), b = dot(own * (1.0 - own), LUMA);
+                float lighter = clamp((sqrt(b * b + a * max(3.0 * behind - 0.05 - is, 0.0)) - b) / a, 0.0, 1.0);
+                own = mix(own, mix(own * darker, mix(own, float3(1.0), lighter), dark), min(10.0 * around.a, 1.0));
+                return half4(half3(own * c.a), half(c.a));
             }
             """;
 

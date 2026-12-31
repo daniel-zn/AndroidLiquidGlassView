@@ -111,6 +111,72 @@ public class EffectsTest {
         }
     }
 
+    /** An accent colour must not vanish on glass over the same colour, but stays as it is on any other. */
+    @Test
+    public void colouredContentStaysLegible() {
+        try (TestWindow window = new TestWindow()) {
+            LiquidGlassView glass = glass(window, 20, 40, 120, 90);
+            glass.setAdaptiveContentEnabled(true);
+            View ink = new View(window.activity);
+            glass.addView(ink, new FrameLayout.LayoutParams(20, 20, 17));
+            forAll(0, 150, random -> {
+                int color = 0xFF000000 | random.nextInt(0x1000000), accent = random.nextInt(4) == 0 ? color : 0xFF000000 | random.nextInt(0x1000000);
+                if (Math.abs(brightness(color) - 0.44) < 0.03) return;
+                boolean clear = random.nextBoolean();
+                glass.setStyle(clear ? LiquidGlassView.STYLE_CLEAR : LiquidGlassView.STYLE_REGULAR);
+                plain(window, color);
+                ink.setBackgroundColor(accent);
+                int[] pixels = window.frame();
+                double contrast = contrast(pixels[85 * W + 80], pixels[85 * W + 50]);
+                String what = Integer.toHexString(accent) + " -> " + Integer.toHexString(pixels[85 * W + 80]) + " on " + Integer.toHexString(color) + " -> " + Integer.toHexString(pixels[85 * W + 50]) + (clear ? " clear" : "");
+                assertTrue(what + " leads to a contrast of " + contrast, contrast >= 2.6);
+                if (brightness(color) > 0.5 && brightness(accent) < 0.5 && contrast(accent, pixels[85 * W + 50]) > 3.5) {
+                    assertTrue(what + " changed to " + Integer.toHexString(pixels[85 * W + 80]), LiquidGlassViewTest.distance(accent, pixels[85 * W + 80]) <= 3);
+                }
+            });
+        }
+    }
+
+    /** Adapting content is the same as having set the right colour, down to every pixel. */
+    @Test
+    public void adaptingOnlyChangesTheTone() {
+        forAll(0, 12, random -> {
+            try (TestWindow window = new TestWindow()) {
+                boolean dark = random.nextBoolean();
+                plain(window, dark ? 0xFF101010 : 0xFFF0F0F0);
+                LiquidGlassView glass = glass(window, 30, 50, 90, 90);
+                View ink = new View(window.activity);
+                glass.addView(ink, at(random.nextInt(60), random.nextInt(60), 5 + random.nextInt(30), 5 + random.nextInt(30)));
+                ink.setBackgroundColor(dark ? Color.WHITE : Color.BLACK);
+                int[] expected = window.frame();
+                ink.setBackgroundColor(Color.BLACK);
+                glass.setAdaptiveContentEnabled(true);
+                int[] actual = window.frame();
+                for (int i = 0; i < W * H; i++) {
+                    assertTrue("at " + i % W + "," + i / W, LiquidGlassViewTest.distance(expected[i], actual[i]) <= 2);
+                }
+            }
+        });
+    }
+
+    /** While the content is out of focus, nothing but the content may show. */
+    @Test
+    public void nothingShowsWithoutContent() {
+        forAll(0, 12, random -> {
+            try (TestWindow window = new TestWindow()) {
+                plain(window, 0xFF000000 | random.nextInt(0x1000000));
+                LiquidGlassView glass = glass(window, 40, 60, 80, 60);
+                glass.setAdaptiveContentEnabled(random.nextBoolean());
+                glass.setCornerRadius(0);
+                glass.addView(new View(window.activity));
+                int[] expected = window.frame();
+                glass.haze = 0.2f + 0.8f * random.nextFloat();
+                glass.redraw();
+                assertArrayEquals(expected, window.frame());
+            }
+        });
+    }
+
     /** Glass gets lighter or darker than what is behind it, but not greyer, unlike a plain veil. */
     @Test
     public void coloursKeepTheirStrength() {
@@ -119,10 +185,15 @@ public class EffectsTest {
             glass.setAppearance(LiquidGlassView.APPEARANCE_LIGHT);
             forAll(0, 100, random -> {
                 int color = 0xFF000000 | random.nextInt(0x1000000);
+                for (int shift = 0; shift <= 16; shift += 8) {  // the strongest ones are the hardest
+                    int extreme = random.nextInt(3);
+                    if (extreme < 2) color = color & ~(0xFF << shift) | extreme * 0xFF << shift;
+                }
                 plain(window, color);
                 int seen = window.frame()[85 * W + 80];
                 double light = brightness(color), expected = 0.56 + 0.44 * light;
-                assertTrue(Integer.toHexString(color) + " " + Integer.toHexString(seen), brightness(seen) > expected - 0.09 && brightness(seen) < expected + 0.02);
+                // Green loses the most, 0.075. Just cutting off what cannot be shown would cost 0.105.
+                assertEquals(Integer.toHexString(color) + " " + Integer.toHexString(seen), expected, brightness(seen), 0.085);
                 for (int shift = 0; shift <= 16; shift += 8) {
                     double value = expected + 0.9 * ((color >> shift & 0xFF) / 255.0 - light);
                     double shown = (seen >> shift & 0xFF) / 255.0;
@@ -152,6 +223,34 @@ public class EffectsTest {
                     sum += difference;
                 }
                 assertTrue("on average " + sum / 6400, sum / 6400 < 6);
+            }
+        });
+    }
+
+    /** Only as much is blurred as the glass looks at. More of it, which a flat glass needs, looks the same. */
+    @Test
+    public void theBackdropReachesFarEnough() {
+        forAll(0, 24, random -> {
+            try (TestWindow window = new TestWindow()) {
+                LiquidGlassContainer container = new LiquidGlassContainer(window.activity);
+                container.bind(window.source);
+                window.add(container, 30, 30, 100, 140);
+                int size = 50 + random.nextInt(50);
+                LiquidGlassView glass = new LiquidGlassView(window.activity), flat = new LiquidGlassView(window.activity);
+                container.addView(glass, at(0, 0, size, size));
+                container.addView(flat, at(88, 128, 12, 12));
+                glass.setBlurRadius(random.nextInt(51));
+                glass.setScaleX(0.4f + random.nextFloat() * 0.6f);
+                glass.setScaleY(0.4f + random.nextFloat() * 0.6f);
+                int[] expected = window.frame();
+                flat.setVisibility(View.GONE);
+                int[] actual = window.frame();
+                for (int y = 30; y < 30 + size; y++) {
+                    for (int x = 30; x < 30 + size; x++) {
+                        int difference = LiquidGlassViewTest.distance(expected[y * W + x], actual[y * W + x]);
+                        assertTrue("at " + x + "," + y + ": " + difference, difference <= 8);
+                    }
+                }
             }
         });
     }
@@ -194,13 +293,13 @@ public class EffectsTest {
     /** Where the source ends its last colour goes on, instead of a gap that what is below shines through. */
     @Test
     public void glassIsWholeAtTheEdgeOfTheSource() {
-        forAll(0, 16, random -> {
+        forAll(0, 24, random -> {
             try (TestWindow window = new TestWindow()) {
                 plain(window, Color.WHITE);
                 window.root.setBackgroundColor(Color.BLACK);
                 window.source.setVisibility(View.INVISIBLE);  // only seen through the glass
-                window.source.setLayoutParams(at(0, 0, 100, 120));
-                LiquidGlassView glass = glass(window, random.nextInt(75), random.nextInt(95), 50, 50);
+                window.source.setLayoutParams(at(30, 40, 90, 110));
+                LiquidGlassView glass = glass(window, 5 + random.nextInt(90), 15 + random.nextInt(110), 50, 50);
                 glass.setCornerRadius(0);
                 glass.setBlurRadius(random.nextInt(50));
                 glass.setAppearance(LiquidGlassView.APPEARANCE_LIGHT);
@@ -616,6 +715,7 @@ public class EffectsTest {
                         mostHaze = Math.max(mostHaze, closest.haze);
                         furthest = Math.max(furthest, glasses[fresh].presence);
                         assertEquals("the other one stays out of it", 1, other.flexX, 0);
+                        assertTrue("less than nothing", glasses[fresh].presence >= 0);
                     }
                     assertTrue("grows to " + largest, largest > 1.1 && largest <= 1.25);
                     assertTrue("haze " + mostHaze, mostHaze > 0.7);
@@ -648,6 +748,45 @@ public class EffectsTest {
             }
             assertTrue("ends with " + last, last > 30);
         }
+    }
+
+    /** Whatever was going on when a glass left the window, it comes back at rest. */
+    @Test
+    public void leavingTheWindowEndsAllMotion() {
+        forAll(0, 24, random -> {
+            try (TestWindow window = new TestWindow()) {
+                LiquidGlassContainer container = new LiquidGlassContainer(window.activity);
+                container.bind(window.source);
+                window.add(container, 0, 0, W, H);
+                LiquidGlassView[] glasses = new LiquidGlassView[2];
+                for (int i = 0; i < 2; i++) {
+                    container.addView(glasses[i] = new LiquidGlassView(window.activity), at(30 + 55 * i, 60, 40, 40));
+                    glasses[i].setTouchEffectEnabled(true);
+                    glasses[i].setElasticEnabled(true);
+                }
+                int[] expected = window.frame();
+                glasses[1].setVisibility(View.INVISIBLE);
+                window.frame();
+                glasses[1].materialize();
+                for (int i = random.nextInt(24); i >= 0; i--) {  // the other glass takes part once this one shows
+                    window.draw();
+                    TestWindow.idleFor(16);
+                }
+                if (random.nextBoolean()) {
+                    long down = SystemClock.uptimeMillis();
+                    for (int i = 0; i < 4; i++) {
+                        LiquidGlassViewTest.touch(glasses[0], down, SystemClock.uptimeMillis(), i == 0 ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_MOVE, 20 + 9 * i, 20);
+                        TestWindow.idleFor(16);
+                    }
+                }
+                window.root.removeView(container);
+                TestWindow.idleFor(random.nextInt(50));
+                window.add(container, 0, 0, W, H);
+                int[] actual = window.frame();
+                for (LiquidGlassView glass : glasses) assertEquals("the content is out of focus", 0, glass.haze, 0);
+                assertArrayEquals(expected, actual);
+            }
+        });
     }
 
     /** With animations switched off in the system, everything still ends up in the right state, only at once. */

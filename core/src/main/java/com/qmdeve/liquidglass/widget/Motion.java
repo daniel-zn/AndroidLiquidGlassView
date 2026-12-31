@@ -101,7 +101,7 @@ final class Motion implements Runnable {
         view.removeCallbacks(this);
         running = false;
         for (Spring spring : springs) {
-            spring.until = 0;
+            if (spring.until != 0) spring.target = spring.until = 0;
             spring.settle();
         }
         apply.run();

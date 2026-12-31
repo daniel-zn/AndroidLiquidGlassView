@@ -62,6 +62,8 @@ final class GlassRenderer extends Backdrop {
     private int[] areas = {}, sampled = {};
     /** 0 for dark glass, 1 for light glass, and whether that is decided or only a preference. */
     float appearance, decided;
+    /** How much of the glass is its own colour. */
+    float veil;
 
     GlassRenderer(ViewGroup host, ViewGroup target) {
         super(host, target);
@@ -88,13 +90,16 @@ final class GlassRenderer extends Backdrop {
         // The first one decides on everything that all of them have to share.
         LiquidGlassView look = shapes.get(0);
         boolean clear = look.style == LiquidGlassView.STYLE_CLEAR;
-        float size = 0, presence = 0, room = 0;
+        float size = 0, presence = 0, room = 0, depth = Float.MAX_VALUE;
         LiquidGlassView touched = look;
         for (LiquidGlassView shape : shapes) {
             presence = Math.max(presence, shape.presence);
             // Large glass is thick. When it separates from a small one, that takes up more and more of it.
             size = Math.max(size, Math.min(shape.getWidth(), shape.getHeight()) / density * (shapes.size() == 1 ? 1 : Math.min(shape.presence, 1)));
-            room = Math.max(room, shape.room() * (shape == host ? 1 : Math.max(Math.abs(shape.getScaleX()), Math.abs(shape.getScaleY()))));
+            float scaleX = shape == host ? 1 : Math.abs(shape.getScaleX()), scaleY = shape == host ? 1 : Math.abs(shape.getScaleY());
+            room = Math.max(room, shape.room() * Math.max(scaleX, scaleY));
+            float half = Math.min(shape.getWidth() * scaleX, shape.getHeight() * scaleY) / 2;
+            depth = Math.min(depth, visibleDepth(Math.min(bevel(shape, half, clear), half), bend(shape, half, clear) * Math.min(shape.presence, 1)));
             if (shape.glow > touched.glow) touched = shape;
         }
         float thickness = Math.min(Math.max((size - 40) / 200, 0), 1);
@@ -103,11 +108,6 @@ final class GlassRenderer extends Backdrop {
         int capacity = Shaders.capacity(shapes.size());
         // Beyond twice its standard deviation, the blur hardly reaches, and the edge looks further inside
         // anyway. The average colours need space as well.
-        float depth = Float.MAX_VALUE;
-        for (LiquidGlassView shape : shapes) {
-            float half = Math.min(shape.getWidth(), shape.getHeight()) / 2f;
-            depth = Math.min(depth, visibleDepth(Math.min(bevel(shape, half, clear), half), bend(shape, half, clear) * shape.presence));
-        }
         int margin = Math.max((int) Math.ceil(Math.max(room * density, 1.2f * blur - depth)) + Shaders.SLOT + 1,
                 (Shaders.SLOT * capacity - host.getWidth() + 1) / 2);
         if (areas.length != 4 * capacity) {
@@ -133,11 +133,12 @@ final class GlassRenderer extends Backdrop {
         float shadowRadius = Math.min(Math.max(size * 0.6f, 12), 40) * density, shadowOffset = 4 * density;
         // A multiple of its pixels, so that they never shift against the glass.
         int coarse = Shaders.COARSE, shadowMargin = ((int) Math.ceil((shadowRadius + shadowOffset + room * density) / coarse) + 1) * coarse;
-        float veil = clear ? 0 : 0.56f;
+        veil = clear ? 0 : 0.56f;
+        veil += (0.92f - veil) * contrast;
         double angle = Math.toRadians(look.lightAngle());
         int at = PER_SHAPE * capacity;
         at = put(at, bounds.left, bounds.top, bounds.right, bounds.bottom);
-        at = put(at, neck, look.dispersion, veil + (0.92f - veil) * contrast, clear ? 0 : 0.06f * thickness);
+        at = put(at, neck, look.dispersion, veil, clear ? 0 : 0.06f * thickness);
         at = put(at, appearance, decided, (float) Math.sin(angle), (float) -Math.cos(angle));
         at = put(at, clear ? 0.8f : 0.5f, clear ? 0.8f : Math.min(0.15f + 1.6f * thickness * thickness, 0.7f), clear ? 0.12f : 0.35f, density);
         at = put(at, 0.6f * density, 0.24f + 0.42f * contrast - shadowOpacity, shadowOpacity, shadowRadius);

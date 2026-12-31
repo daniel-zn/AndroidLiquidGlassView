@@ -44,7 +44,7 @@ import androidx.annotation.RequiresApi;
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 final class Ink {
     private final RenderNode content = new RenderNode("LiquidGlassContent"), node = new RenderNode("LiquidGlassInk");
-    private float blur = -1, appearance, decided;
+    private float blur, veil = -1, appearance, decided;
 
     /** Records the content. Must be followed by {@link #endRecording}. */
     Canvas beginRecording(int width, int height) {
@@ -71,28 +71,36 @@ final class Ink {
         node.setPosition(-margin, -margin, content.getWidth() + margin, content.getHeight() + margin);
         node.setAlpha(Math.min(view.presence, 1));
         float blur = view.haze * 8 * view.getResources().getDisplayMetrics().density;
-        float decided = adaptive ? glass.decided : 1, appearance = adaptive ? glass.appearance : 1;
-        if (blur != this.blur || decided != this.decided || appearance != this.appearance) {
+        if (blur != this.blur) {
             this.blur = blur;
-            this.decided = decided;
-            this.appearance = appearance;
-            RenderEffect effect;
-            synchronized (Shaders.class) {
-                RuntimeShader shader = Shaders.ink();
-                shader.setFloatUniform("appearance", appearance, decided);
-                effect = RenderEffect.createRuntimeShaderEffect(shader, "content");
-            }
-            node.setRenderEffect(blur <= 0.01f ? effect
-                    : RenderEffect.createChainEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.DECAL), effect));
+            content.setRenderEffect(blur > 0.01f ? RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.DECAL) : null);
+        }
+        float veil = adaptive ? glass.veil : -1;
+        if (veil != this.veil || glass.decided != decided || glass.appearance != appearance) {
+            this.veil = veil;
+            decided = glass.decided;
+            appearance = glass.appearance;
+            node.setRenderEffect(adaptive ? effect() : null);
         }
         Canvas canvas = node.beginRecording();
         canvas.save();
         canvas.translate(margin, margin);
         canvas.drawRenderNode(content);
         canvas.restore();
-        canvas.clipRect(0, 0, margin, margin);
-        canvas.translate(-slot * margin, 0);
-        canvas.drawRenderNode(glass.averages);
+        if (adaptive) {
+            canvas.clipRect(0, 0, margin, margin);
+            canvas.translate(-slot * margin, 0);
+            canvas.drawRenderNode(glass.averages);
+        }
         node.endRecording();
+    }
+
+    private RenderEffect effect() {
+        synchronized (Shaders.class) {
+            RuntimeShader shader = Shaders.ink();
+            shader.setFloatUniform("appearance", appearance, decided);
+            shader.setFloatUniform("veil", veil);
+            return RenderEffect.createRuntimeShaderEffect(shader, "content");
+        }
     }
 }

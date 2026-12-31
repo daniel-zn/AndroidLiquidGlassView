@@ -66,7 +66,7 @@ liquidGlassView.bind(content);
 | `bind(ViewGroup source)`          | **Bind the sampling source.** It must not contain the glass. `null` unbinds | `-`    |
 | `setStyle(int style)`             | `STYLE_REGULAR` **blurs and adapts to what is behind it.** `STYLE_CLEAR` **shows it as it is**, for bold content over photos and videos | `STYLE_REGULAR` |
 | `setAppearance(int appearance)`   | `APPEARANCE_AUTO`, `APPEARANCE_LIGHT` **or** `APPEARANCE_DARK`. Automatic glass up to 96dp follows the content behind it, larger glass follows the system | `APPEARANCE_AUTO` |
-| `setAdaptiveContentEnabled(boolean enable)` | **Turn black content of the glass white** where the glass is dark. Colors keep their hue | `false` |
+| `setAdaptiveContentEnabled(boolean enable)` | **Turn black content of the glass white** where the glass is dark. Colors keep their hue, and get lighter or darker only where they would vanish on glass of a similar color | `false` |
 | `setTintColor(int color)`         | **Set tint color.** The alpha is how much it covers | none |
 | `setCornerRadius(float px)`       | **Set corner radius (px).** At most half of the shorter side is used | `40dp` |
 | `setRefractionHeight(float px)`   | **Set refraction height (px) (12dp-50dp)**  | by size |
@@ -102,7 +102,7 @@ Glass cannot show other glass. Put pieces that are close together into a contain
     <com.qmdeve.liquidglass.widget.LiquidGlassView ... />
 </com.qmdeve.liquidglass.widget.LiquidGlassContainer>
 ```
-Glasses merge when the gap between them is at most the spacing. One that materializes emerges from the closest other one, which suits a menu that opens from a button. Up to 16 direct children are drawn, and they should stay within the container. Style, appearance, blur, dispersion, light and shadow are those of the first one.
+Glasses merge when the gap between them is at most the spacing. One that materializes emerges from the closest other one, which suits a menu that opens from a button. Up to 16 direct children are drawn, and they should stay within the container. Style, appearance, blur, dispersion, light and shadow are those of the first one, and unless it is set, the blur follows the size of the largest one.
 
 ### Controls
 ```java

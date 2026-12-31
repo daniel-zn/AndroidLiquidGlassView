@@ -205,6 +205,18 @@ dr, dg, db = (clamp(v, alpha) for v in (cr, cg, cb))
 more = hi(bright(cr - dr, cg - dg, cb - db), 0)
 proved("colours that can be shown stay as they are", [0 <= alpha, alpha <= 1] + [And(0 <= v, v <= alpha) for v in (cr, cg, cb)], And(dr + more == cr, dg + more == cg, db + more == cb))
 proved("a colour beyond that keeps its brightness while there is room", [0 <= alpha, alpha <= 1], bright(dr + more, dg + more, db + more) == hi(bright(cr, cg, cb), bright(dr, dg, db)))
+# Content over glass: own * darker, or own + share * (1 - own), whose luminances are these.
+own_y, behind, white_y, both_y, share, root_y, dim = Reals("own_y behind white_y both_y share root_y dim")
+wanted = 3 * behind - Q(5, 100)
+channels = [And(0 <= v, v <= 1) for v in (cr, cg, cb)] + [own_y == bright(cr * cr, cg * cg, cb * cb), white_y == bright((1 - cr) * (1 - cr), (1 - cg) * (1 - cg), (1 - cb) * (1 - cb)),
+                                                             both_y == bright(cr * (1 - cr), cg * (1 - cg), cb * (1 - cb))]
+after = own_y + 2 * share * both_y + share * share * white_y
+proved("the formula is the luminance of a mix with white", channels, after == bright(*[(v + share * (1 - v)) * (v + share * (1 - v)) for v in (cr, cg, cb)]))
+quadratic = [white_y > 0, both_y >= 0, root_y >= 0, root_y * root_y == both_y * both_y + white_y * (wanted - own_y), share * white_y == root_y - both_y]
+proved("lighter content reaches a contrast of 3 exactly", quadratic + [wanted >= own_y], And(share >= 0, after == wanted))
+proved("that takes no more than white if white is enough", quadratic + [wanted >= own_y, own_y + 2 * both_y + white_y == 1, wanted <= 1], share <= 1)
+proved("darker content reaches a contrast of 3", [own_y > 0, dim >= 0, dim * dim * own_y == behind / 3 - Q(5, 100)], (dim * dim * own_y + Q(5, 100)) * 3 == behind)
+proved("white has a contrast of at least 2.8 on any dark glass", channels + [bright(cr, cg, cb) <= Q(44, 100)], Q(105, 100) >= Q(28, 10) * (bright(cr * cr, cg * cg, cb * cb) + Q(5, 100)))
 proved("more contrast never makes the glass less covering", [Or(veil == 0, veil == Q(56, 100)), 0 <= contrast, contrast <= 1],
        And(veil <= veil + (Q(92, 100) - veil) * contrast, veil + (Q(92, 100) - veil) * contrast <= 1))
 luma, preferred, only = Reals("luma preferred only")

@@ -53,7 +53,7 @@ import java.util.List;
  *
  * <p>Glass cannot sample other glass, so everything that is close together belongs into one of
  * these. Bind the container instead of its children. Style, appearance, blur, dispersion, light and
- * shadow are those of the first glass.
+ * shadow are those of the first glass. Unless set, the blur follows the size of the largest one.
  */
 public class LiquidGlassContainer extends FrameLayout {
     /** What the shaders are made for. */
